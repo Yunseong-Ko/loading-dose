@@ -95,28 +95,18 @@ final class DayHeatView: NSView {
     }
 }
 
-final class StatsWindow: NSObject {
+final class StatsWindow: NSObject, HubPage {
     private let deck: Deck
-    private var window: NSWindow?
-    private let W: CGFloat = 580, H: CGFloat = 640
+    private let view = NSView(frame: NSRect(x: 0, y: 0, width: 580, height: 480))
+    private let W: CGFloat = 580
+    private var tab = 0                    // 0 과목별, 1 날짜별
     private let heat = TopicHeatView()
     private let days = DayHeatView()
     init(deck: Deck) { self.deck = deck }
 
-    func show() {
-        if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: H), styleMask: [.titled, .closable],
-                             backing: .buffered, defer: false)
-            w.title = "기록"
-            w.isReleasedWhenClosed = false
-            Theme.dress(w)
-            w.center()
-            window = w
-        }
-        render()
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
-    }
+    func pageView(_ id: PageID) -> NSView { return view }
+    func pageWillShow(_ id: PageID) { render() }
+    func debugTab(_ t: Int) { tab = t }
 
     private func label(_ text: String, _ frame: NSRect, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor = Theme.ink) -> NSTextField {
         let l = NSTextField(wrappingLabelWithString: text)
@@ -140,8 +130,17 @@ final class StatsWindow: NSObject {
         root.addSubview(label("많이", NSRect(x: x + 32 + 5 * 16 + 4, y: y - 2, width: 30, height: 16), size: 11, color: Theme.ink3))
     }
 
+    @objc private func pick(_ sender: NSButton) {
+        tab = sender.tag
+        render()
+        Hub.shared.layout()
+    }
+
     func render() {
-        guard let root = window?.contentView else { return }
+        let root = view
+        let body: CGFloat = tab == 0 ? 26 + 290 : 26 + days.fittingHeight + 10
+        let H: CGFloat = 20 + 72 + 16 + 28 + 12 + body + 40
+        root.setFrameSize(NSSize(width: W, height: H))
         root.subviews.forEach { $0.removeFromSuperview() }
         let stats = deck.topicStats
         let total = stats.reduce(0) { $0 + $1.total }, seen = stats.reduce(0) { $0 + $1.seen }
@@ -153,7 +152,7 @@ final class StatsWindow: NSObject {
                                         (right + wrong > 0 ? "\(Int((Double(right) / Double(right + wrong) * 100).rounded()))%" : "–", "정답률")]
         let bw = (W - 40 - 16) / 3
         for (i, (big, small)) in nums.enumerated() {
-            let b = Theme.box(NSRect(x: 20 + CGFloat(i) * (bw + 8), y: H - 96, width: bw, height: 72))
+            let b = Theme.box(NSRect(x: 20 + CGFloat(i) * (bw + 8), y: H - 92, width: bw, height: 72))
             let n = NSTextField(labelWithString: big)
             n.font = Theme.mono(26, .bold)
             n.textColor = i == 0 ? Theme.accentLo : Theme.ink
@@ -167,31 +166,32 @@ final class StatsWindow: NSObject {
             root.addSubview(b)
         }
 
-        // 과목별
-        root.addSubview(Theme.stamp("과목별", x: 20, y: H - 128))
-        root.addSubview(label("색이 진할수록 그 과목 문항을 많이 풀어 본 것 · 오른쪽 숫자는 정답률", NSRect(x: 76, y: H - 128, width: 330, height: 16), size: 11, color: Theme.ink2))
-        legend(x: W - 20 - 150, y: H - 126, into: root)
-        heat.frame = NSRect(x: 20, y: H - 136 - 290, width: W - 40, height: 290)
-        heat.stats = stats
-        root.addSubview(heat)
-
-        // 날짜별
-        let top = H - 136 - 290 - 30
-        root.addSubview(Theme.stamp("날짜별", x: 20, y: top))
-        root.addSubview(label("최근 \(days.weeks)주 · 하루에 푼 문제 수", NSRect(x: 76, y: top, width: 300, height: 16), size: 11, color: Theme.ink2))
-        days.frame = NSRect(x: 20, y: top - 10 - days.fittingHeight, width: days.fittingWidth, height: days.fittingHeight)
-        days.log = deck.dayLog
-        root.addSubview(days)
-        let dx = 20 + days.fittingWidth + 20
-        let recent = deck.dayLog.filter { $0.key >= dayKey(-6) }.values.reduce(0) { $0 + ($1.first ?? 0) + ($1.count > 1 ? $1[1] : 0) }
-        root.addSubview(label("이번 7일", NSRect(x: dx, y: top - 30, width: 200, height: 16), size: 11, color: Theme.ink2))
-        let big = NSTextField(labelWithString: "\(recent)문제")
-        big.font = Theme.mono(20, .bold)
-        big.textColor = Theme.ink
-        big.frame = NSRect(x: dx, y: top - 60, width: 200, height: 28)
-        root.addSubview(big)
-        root.addSubview(label("날짜별 기록은 이 버전부터 쌓여요. 예전에 푼 것은 과목별에만 들어 있습니다.", NSRect(x: dx, y: top - 112, width: W - dx - 20, height: 44), size: 11, color: Theme.ink3))
-
+        // 과목별 | 날짜별 가운데 하나만 보여 준다.
+        var y = H - 92 - 16 - 28
+        Hub.tabs(["과목별", "날짜별"], selected: tab, x: 20, y: y, target: self, action: #selector(pick(_:))).forEach { root.addSubview($0) }
+        y -= 12
+        if tab == 0 {
+            root.addSubview(label("색이 진할수록 많이 풀어 본 과목 · 오른쪽 숫자는 정답률", NSRect(x: 20, y: y - 18, width: 360, height: 16), size: 11, color: Theme.ink2))
+            legend(x: W - 20 - 150, y: y - 16, into: root)
+            heat.frame = NSRect(x: 20, y: y - 26 - 290, width: W - 40, height: 290)
+            heat.stats = stats
+            root.addSubview(heat)
+        } else {
+            root.addSubview(label("최근 \(days.weeks)주 · 하루에 푼 문제 수", NSRect(x: 20, y: y - 18, width: 300, height: 16), size: 11, color: Theme.ink2))
+            let top = y - 26
+            days.frame = NSRect(x: 20, y: top - days.fittingHeight, width: days.fittingWidth, height: days.fittingHeight)
+            days.log = deck.dayLog
+            root.addSubview(days)
+            let dx = 20 + days.fittingWidth + 20
+            let recent = deck.dayLog.filter { $0.key >= dayKey(-6) }.values.reduce(0) { $0 + ($1.first ?? 0) + ($1.count > 1 ? $1[1] : 0) }
+            root.addSubview(label("이번 7일", NSRect(x: dx, y: top - 20, width: 200, height: 16), size: 11, color: Theme.ink2))
+            let big = NSTextField(labelWithString: "\(recent)문제")
+            big.font = Theme.mono(20, .bold)
+            big.textColor = Theme.ink
+            big.frame = NSRect(x: dx, y: top - 50, width: 200, height: 28)
+            root.addSubview(big)
+            root.addSubview(label("날짜별 기록은 0.5.0 부터 쌓여요.", NSRect(x: dx, y: top - 74, width: W - dx - 20, height: 16), size: 11, color: Theme.ink3))
+        }
         root.addSubview(label("기본 제공 문항만 셉니다. 기록은 이 Mac 에만 저장돼요.", NSRect(x: 20, y: 14, width: W - 40, height: 16), size: 11, color: Theme.ink3))
     }
 
@@ -199,12 +199,5 @@ final class StatsWindow: NSObject {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
         return f.string(from: Calendar.current.date(byAdding: .day, value: offset, to: Date()) ?? Date())
-    }
-
-    // 동작 확인용
-    func snapshot(to url: URL) {
-        guard let v = window?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
-        v.cacheDisplay(in: v.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 }

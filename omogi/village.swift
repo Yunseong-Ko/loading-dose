@@ -262,10 +262,10 @@ final class Village {
 }
 
 /// 마을 창
-final class VillageWindow: NSObject {
+final class VillageWindow: NSObject, HubPage {
     private let village: Village
     private let pet: Pet
-    private var window: NSWindow?
+    private let view = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: 560))
     private var timer: Timer?
     private var flash = ""
     private let W: CGFloat = 520, rowH: CGFloat = 62, yardH: CGFloat = 108
@@ -277,28 +277,23 @@ final class VillageWindow: NSObject {
         super.init()
         for name in [Village.changed, Study.changed, Wardrobe.changed] {
             NotificationCenter.default.addObserver(forName: name, object: nil, queue: .main) { [weak self] _ in
-                if self?.window?.isVisible == true { self?.render() }
+                if Hub.shared.isShowing(.village) { self?.render() }
             }
         }
     }
 
-    func show() {
-        if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: 560), styleMask: [.titled, .closable],
-                             backing: .buffered, defer: false)
-            w.title = "마을"
-            w.isReleasedWhenClosed = false
-            Theme.dress(w)
-            w.center()
-            window = w
+    func pageView(_ id: PageID) -> NSView { return view }
+
+    func pageWillShow(_ id: PageID) {
+        if timer == nil {
             let t = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
-                guard let s = self, s.window?.isVisible == true else { return }
+                guard let s = self, Hub.shared.isShowing(.village) else { return }
                 s.village.refresh()
             }
             RunLoop.main.add(t, forMode: .common)
             timer = t
             let a = Timer(timeInterval: 0.1, repeats: true) { [weak self] _ in
-                guard let s = self, s.window?.isVisible == true else { return }
+                guard let s = self, Hub.shared.isShowing(.village) else { return }
                 s.yard.step()
             }
             RunLoop.main.add(a, forMode: .common)
@@ -306,8 +301,6 @@ final class VillageWindow: NSObject {
         render()
         village.push(force: true)
         village.refresh()
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
     }
 
     private func label(_ text: String, _ frame: NSRect, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor = .labelColor) -> NSTextField {
@@ -340,16 +333,12 @@ final class VillageWindow: NSObject {
     }
 
     private func render() {
-        guard let w = window, let root = w.contentView else { return }
+        let root = view
         let rows = max(1, min(7, village.villagers.count))
         let H = yardH + 20 + 150 + rowH * CGFloat(rows) + 46
-        if abs(root.bounds.height - H) > 0.5 {
-            var f = w.frame
-            let dh = H - root.bounds.height
-            f.origin.y -= dh
-            f.size.height += dh
-            w.setFrame(f, display: true)
-        }
+        let resized = abs(root.frame.height - H) > 0.5
+        root.setFrameSize(NSSize(width: W, height: H))
+        if resized, Hub.shared.isShowing(.village) { Hub.shared.layout() }
         root.subviews.forEach { $0.removeFromSuperview() }
         let wd = Wardrobe.shared, st = Study.shared
 
@@ -392,7 +381,7 @@ final class VillageWindow: NSObject {
         // 친구들
         var y = top - 150 - rowH
         if village.villagers.isEmpty {
-            let msg = village.note.isEmpty ? "아직 친구가 없어요. 설정 창의 \"친구…\"에서 친구를 맺으면 여기에 모여요." : village.note
+            let msg = village.note.isEmpty ? "아직 친구가 없어요. 위의 \"친구\"에서 친구를 맺으면 여기에 모여요." : village.note
             let l = NSTextField(wrappingLabelWithString: msg)
             l.frame = NSRect(x: 24, y: y + 8, width: W - 48, height: 40)
             l.font = .systemFont(ofSize: 12)
@@ -452,13 +441,6 @@ final class VillageWindow: NSObject {
             s.render()
             DispatchQueue.main.asyncAfter(deadline: .now() + 4) { if s.flash == text { s.flash = ""; s.render() } }
         }
-    }
-
-    // 동작 확인용
-    func snapshot(to url: URL) {
-        guard let v = window?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
-        v.cacheDisplay(in: v.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 
     /// 동작 확인용: 서버 없이 친구 목록을 채워 넣는다.

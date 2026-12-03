@@ -1,4 +1,4 @@
-// 기록 창: 과목별로 얼마나 풀었는지(히트맵)와 날짜별로 푼 수. 전부 이 PC 에 있는 기록으로 그린다.
+// 기록 화면: 과목별로 얼마나 풀었는지(히트맵)와 날짜별로 푼 수. 전부 이 PC 에 있는 기록으로 그린다.
 // Mac 판 omogi/stats.swift 에 해당한다.
 
 using System;
@@ -222,32 +222,45 @@ namespace Omogi
         }
     }
 
-    sealed class StatsForm : ThemedForm
+    /// 기록 화면: 위에 큰 숫자 셋, 그 아래는 "과목별 | 날짜별" 탭으로 한 번에 하나만 보여 준다 (한 화면에 너무 많이 담지 않는다).
+    sealed class StatsPage : PagePanel
     {
         readonly Deck deck;
-        readonly PaperPanel body = new PaperPanel();
         const int W = 580;
+        int tab;                                    // 0: 과목별, 1: 날짜별
+        List<PillButton> tabButtons = new List<PillButton>();
 
-        public StatsForm(Deck deck)
+        public StatsPage(Deck deck)
         {
             this.deck = deck;
             Text = "기록";
-            AutoScaleMode = AutoScaleMode.None;
-            FormBorderStyle = FormBorderStyle.FixedSingle;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            StartPosition = FormStartPosition.Manual;
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            Controls.Add(body);
             Render();
-            Dpi.Center(this);
+        }
+
+        public override void WillShow() { Render(); }
+
+        /// 지금 고른 탭 (0: 과목별, 1: 날짜별)
+        public int Tab { get { return tab; } }
+
+        /// 탭을 고른다 (화면을 그 자리에서 다시 그린다).
+        public void SelectTab(int index)
+        {
+            if (IsDisposed) return;
+            tab = index == 1 ? 1 : 0;
+            Render();
+        }
+
+        // 탭 버튼을 눌렀을 때: 누른 버튼이 그 자리에서 사라지지 않게, 누름 처리가 끝난 뒤에 다시 그린다.
+        void PickTab(int index)
+        {
+            if (IsHandleCreated && Visible) BeginInvoke((Action)(() => SelectTab(index)));
+            else SelectTab(index);
         }
 
         public void Render()
         {
             SuspendLayout();
-            if (AutoScroll) AutoScrollPosition = Point.Empty;
-            foreach (Control c in body.Controls.Cast<Control>().ToList()) { body.Controls.Remove(c); c.Dispose(); }
+            foreach (Control c in Controls.Cast<Control>().ToList()) { Controls.Remove(c); c.Dispose(); }
 
             List<Deck.TopicStat> stats = deck.TopicStats;
             int total = stats.Sum(s => s.Total), seen = stats.Sum(s => s.Seen), right = stats.Sum(s => s.Right), wrong = stats.Sum(s => s.Wrong);
@@ -277,56 +290,62 @@ namespace Omogi
             for (int i = 0; i < boxes.Count; i++)
             {
                 boxes[i].Bounds = new Rectangle(pad + i * (bw + gap), y, bw, boxH);
-                body.Controls.Add(boxes[i]);
+                Controls.Add(boxes[i]);
             }
             y += boxH + Dpi.S(14);
 
-            // 과목별
-            var tag = new TagLabel("과목별") { Location = new Point(pad, y) };
-            body.Controls.Add(tag);
-            int legendW = Legend(pad + inner, y + (tag.Height - Dpi.S(13)) / 2);
-            Txt about = Theme.Text("색이 진할수록 그 과목 문항을 많이 풀어 본 것 · 오른쪽 숫자는 정답률", 8.25f, false, Theme.Ink2)
-                .Within(inner - tag.Width - Dpi.S(8) - legendW - Dpi.S(8));
-            about.Location = new Point(tag.Right + Dpi.S(8), y + (tag.Height - about.Height) / 2);
-            body.Controls.Add(about);
-            y += tag.Height + Dpi.S(8);
-            int rows = Math.Max(1, (stats.Count + 4) / 5);
-            int tileH = Math.Max(Dpi.S(46), Theme.Ui(8.25f, true).Height + Theme.Ui(8f).Height + Dpi.S(16));
-            var heat = new TopicHeatControl { Bounds = new Rectangle(pad, y, inner, rows * tileH + (rows - 1) * Dpi.S(6)) };
-            heat.Set(stats);
-            body.Controls.Add(heat);
-            y += heat.Height + Dpi.S(16);
+            // 탭: 과목별 | 날짜별
+            tabButtons = HubForm.Tabs(new[] { "과목별", "날짜별" }, tab, pad, y, PickTab);
+            foreach (PillButton b in tabButtons) Controls.Add(b);
+            y += tabButtons[0].Height + Dpi.S(10);
 
-            // 날짜별
-            var tag2 = new TagLabel("날짜별") { Location = new Point(pad, y) };
-            body.Controls.Add(tag2);
-            Txt about2 = Theme.Text("최근 " + DayHeatControl.Weeks + "주 · 하루에 푼 문제 수", 8.25f, false, Theme.Ink2);
-            about2.Location = new Point(tag2.Right + Dpi.S(8), y + (tag2.Height - about2.Height) / 2);
-            body.Controls.Add(about2);
-            y += tag2.Height + Dpi.S(10);
-            var days = new DayHeatControl { Location = new Point(pad, y) };
-            days.Set(deck.DayLog);
-            body.Controls.Add(days);
-            int dx = days.Right + Dpi.S(20), dw = pad + inner - dx;
-            string from = Heat.DayKey(-6);
-            int recent = deck.DayLog.Where(kv => string.CompareOrdinal(kv.Key, from) >= 0).Sum(kv => kv.Value.Length >= 2 ? kv.Value[0] + kv.Value[1] : 0);
-            Txt week = Theme.Text("이번 7일", 8.25f, false, Theme.Ink2);
-            week.Location = new Point(dx, y);
-            Txt weekNum = Theme.Text(recent + "문제", 15f, true);
-            weekNum.Location = new Point(dx, week.Bottom + Dpi.S(2));
-            Txt since = Theme.Text("날짜별 기록은 이 버전부터 쌓여요. 예전에 푼 것은 과목별에만 들어 있습니다.", 8.25f, false, Theme.Ink3, dw);
-            since.Location = new Point(dx, weekNum.Bottom + Dpi.S(8));
-            body.Controls.AddRange(new Control[] { week, weekNum, since });
-            y = Math.Max(days.Bottom, since.Bottom) + Dpi.S(14);
+            if (tab == 0)
+            {
+                // 과목별
+                int legendW = Legend(pad + inner, y);
+                Txt about = Theme.Text("색이 진할수록 그 과목 문항을 많이 풀어 본 것 · 오른쪽 숫자는 정답률", 8.25f, false, Theme.Ink2)
+                    .Within(inner - legendW - Dpi.S(8));
+                about.Location = new Point(pad + Dpi.S(2), y + Math.Max(0, (Dpi.S(13) - about.Height) / 2));
+                Controls.Add(about);
+                y += Math.Max(Dpi.S(13), about.Height) + Dpi.S(8);
+                int rows = Math.Max(1, (stats.Count + 4) / 5);
+                int tileH = Math.Max(Dpi.S(46), Theme.Ui(8.25f, true).Height + Theme.Ui(8f).Height + Dpi.S(16));
+                var heat = new TopicHeatControl { Bounds = new Rectangle(pad, y, inner, rows * tileH + (rows - 1) * Dpi.S(6)) };
+                heat.Set(stats);
+                Controls.Add(heat);
+                y += heat.Height + Dpi.S(14);
+            }
+            else
+            {
+                // 날짜별
+                Txt about2 = Theme.Text("최근 " + DayHeatControl.Weeks + "주 · 하루에 푼 문제 수", 8.25f, false, Theme.Ink2);
+                about2.Location = new Point(pad + Dpi.S(2), y);
+                Controls.Add(about2);
+                y += about2.Height + Dpi.S(10);
+                var days = new DayHeatControl { Location = new Point(pad, y) };
+                days.Set(deck.DayLog);
+                Controls.Add(days);
+                int dx = days.Right + Dpi.S(20), dw = pad + inner - dx;
+                string from = Heat.DayKey(-6);
+                int recent = deck.DayLog.Where(kv => string.CompareOrdinal(kv.Key, from) >= 0).Sum(kv => kv.Value.Length >= 2 ? kv.Value[0] + kv.Value[1] : 0);
+                Txt week = Theme.Text("이번 7일", 8.25f, false, Theme.Ink2);
+                week.Location = new Point(dx, y);
+                Txt weekNum = Theme.Text(recent + "문제", 15f, true);
+                weekNum.Location = new Point(dx, week.Bottom + Dpi.S(2));
+                Txt since = Theme.Text("날짜별 기록은 이 버전부터 쌓여요. 예전에 푼 것은 과목별에만 들어 있습니다.", 8.25f, false, Theme.Ink3, dw);
+                since.Location = new Point(dx, weekNum.Bottom + Dpi.S(8));
+                Controls.AddRange(new Control[] { week, weekNum, since });
+                y = Math.Max(days.Bottom, since.Bottom) + Dpi.S(14);
+            }
 
             Txt foot = Theme.Text("기본 제공 문항만 셉니다. 기록은 이 PC 에만 저장돼요.", 8.25f, false, Theme.Ink3, inner);
             foot.Location = new Point(pad, y);
-            body.Controls.Add(foot);
+            Controls.Add(foot);
             y = foot.Bottom + Dpi.S(14);
 
-            body.Bounds = new Rectangle(0, 0, Dpi.S(W), y);
-            Dpi.SizeToContent(this, body.Size);
+            Size = new Size(Dpi.S(W), y);
             ResumeLayout();
+            Invalidate();
         }
 
         /// 범례 "적게 ▢▢▢▢▢ 많이" 를 오른쪽 끝(right)에 맞춰 놓고 너비를 돌려준다.
@@ -339,7 +358,7 @@ namespace Omogi
             less.Location = new Point(x, y + (side - less.Height) / 2);
             var dots = new LegendDots { Bounds = new Rectangle(less.Right + Dpi.S(5), y, dotsW, side) };
             more.Location = new Point(dots.Right + Dpi.S(5), y + (side - more.Height) / 2);
-            body.Controls.AddRange(new Control[] { less, dots, more });
+            Controls.AddRange(new Control[] { less, dots, more });
             return width;
         }
 
@@ -370,22 +389,13 @@ namespace Omogi
             }
         }
 
-        public void Open()
-        {
-            Render();
-            Show();
-            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-            Activate();
-        }
-
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
-            base.OnFormClosing(e);
-        }
-
-        /// 자체 점검용: 창 안쪽을 통째로 PNG 로 남긴다 (화면보다 길어도 잘리지 않는다).
-        public void Snapshot(string path) { Dpi.Snapshot(body, path); }
-        public Size ContentSize { get { return body.Size; } }
+        // ── 자체 점검용 ──
+        public Size ContentSize { get { return Size; } }
+        /// 탭 버튼들의 글자와, 불이 켜진 칸
+        public string[] TabTitles { get { return tabButtons.Select(b => b.Text).ToArray(); } }
+        public int TabLit { get { return tabButtons.FindIndex(b => b.Primary); } }
+        /// 지금 화면에 놓인 히트맵: 과목별 칸과 날짜별 칸이 각각 몇 개인지 (탭마다 하나만 있어야 한다)
+        public int TopicHeatCount { get { return Controls.OfType<TopicHeatControl>().Count(); } }
+        public int DayHeatCount { get { return Controls.OfType<DayHeatControl>().Count(); } }
     }
 }

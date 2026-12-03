@@ -16,24 +16,25 @@ struct WearItem {
 
 final class Wardrobe {
     static let shared = Wardrobe()
-    static let dailyCap = 60                  // 하루에 받을 수 있는 꼬마 뱁새
+    static let dailyCap = 150                 // 하루에 받을 수 있는 꼬마 뱁새
     static let medalGoal = 100                // 한 과목에서 이만큼 맞히면 메달
     static let changed = Notification.Name("OmogiWardrobeChanged")
 
-    // 값은 싼 것부터. 하루에 많아야 60마리라 전부 모으려면 두 달쯤 걸린다. row 는 wear.png 의 줄 번호라 순서와 상관없다.
+    // 값은 싼 것부터 가파르게 오른다 (처음 몇 개는 금방, 뒤로 갈수록 오래). 살 수 있는 11개의 값을 더하면 5,390 으로 기본 문항 수(2,820)의 두 배쯤이다.
+    // 마지막 왕관은 살 수 없고, 기본 문항을 전부 한 번씩 풀어 보면 받는다. row 는 wear.png 의 줄 번호라 순서와 상관없다.
     static let items: [WearItem] = [
         WearItem(id: "scarf", row: 0, name: "빨간 목도리", slot: .neck, price: 50, note: ""),
-        WearItem(id: "straw", row: 1, name: "밀짚모자", slot: .head, price: 80, note: ""),
-        WearItem(id: "glasses", row: 2, name: "동그란 안경", slot: .face, price: 100, note: ""),
-        WearItem(id: "mask", row: 33, name: "수술 마스크", slot: .face, price: 120, note: ""),
-        WearItem(id: "scrubcap", row: 3, name: "수술모", slot: .head, price: 150, note: ""),
-        WearItem(id: "bowtie", row: 34, name: "나비넥타이", slot: .neck, price: 180, note: ""),
-        WearItem(id: "steth", row: 4, name: "청진기", slot: .neck, price: 250, note: ""),
-        WearItem(id: "phones", row: 35, name: "헤드폰", slot: .head, price: 300, note: ""),
-        WearItem(id: "shades", row: 36, name: "선글라스", slot: .face, price: 400, note: ""),
-        WearItem(id: "gradcap", row: 5, name: "학사모", slot: .head, price: 500, note: ""),
-        WearItem(id: "santa", row: 37, name: "산타 모자", slot: .head, price: 600, note: ""),
-        WearItem(id: "crown", row: 6, name: "왕관", slot: .head, price: 1000, note: ""),
+        WearItem(id: "straw", row: 1, name: "밀짚모자", slot: .head, price: 100, note: ""),
+        WearItem(id: "glasses", row: 2, name: "동그란 안경", slot: .face, price: 150, note: ""),
+        WearItem(id: "mask", row: 33, name: "수술 마스크", slot: .face, price: 220, note: ""),
+        WearItem(id: "scrubcap", row: 3, name: "수술모", slot: .head, price: 300, note: ""),
+        WearItem(id: "bowtie", row: 34, name: "나비넥타이", slot: .neck, price: 400, note: ""),
+        WearItem(id: "steth", row: 4, name: "청진기", slot: .neck, price: 520, note: ""),
+        WearItem(id: "phones", row: 35, name: "헤드폰", slot: .head, price: 650, note: ""),
+        WearItem(id: "shades", row: 36, name: "선글라스", slot: .face, price: 800, note: ""),
+        WearItem(id: "gradcap", row: 5, name: "학사모", slot: .head, price: 1000, note: ""),
+        WearItem(id: "santa", row: 37, name: "산타 모자", slot: .head, price: 1200, note: ""),
+        WearItem(id: "crown", row: 6, name: "왕관", slot: .head, price: 0, note: "all"),       // 살 수 없다. 기본 문항을 전부 풀어 보면 받는다,
     ]
     /// 과목별 배지: 그 과목에서 medalGoal 문제를 맞히면 받는다. 순서는 packs/kmle.txt 의 과목 순서이고 wear.png 의 8번째 줄부터다.
     static let topics = ["해부학", "생화학", "생리학", "병리학", "약리학", "순환기", "호흡기", "소화기", "신장", "내분비", "혈액", "종양", "감염",
@@ -45,6 +46,12 @@ final class Wardrobe {
 
     private var d = UserDefaults.standard
     private var streak = 0
+    /// 기본 문항을 얼마나 풀어 봤는지 (푼 문항 수, 전체 문항 수). 왕관의 조건이다. 앱이 켜질 때 이어 준다.
+    var progress: (() -> (seen: Int, total: Int))?
+    var solvedAll: Bool {
+        guard let p = progress?() else { return false }
+        return p.total > 0 && p.seen >= p.total
+    }
 
     /// 동작 확인용: 실제 기록을 건드리지 않게 빈 저장소로 바꾼다.
     func useScratchStore() {
@@ -116,7 +123,8 @@ final class Wardrobe {
 
     /// 가진 물건인지: 산 것, 또는 조건을 채운 과목 배지
     func owns(_ id: String) -> Bool {
-        if owned.contains(id) { return true }
+        if owned.contains(id) { return true }          // 예전에 꼬마 뱁새로 산 왕관도 그대로 가진 것이다
+        if id == "crown" { return solvedAll }
         guard let b = Wardrobe.badges.first(where: { $0.id == id }) else { return false }
         return (topicCorrect[b.note] ?? 0) >= Wardrobe.medalGoal
     }
@@ -183,9 +191,10 @@ final class Wardrobe {
 }
 
 /// 옷장 창: 가진 꼬마 뱁새 수, 입은 모습, 물건 목록.
-final class WardrobeWindow: NSObject {
+final class WardrobeWindow: NSObject, HubPage {
     private let pet: Pet
-    private var window: NSWindow?
+    private let view = NSView(frame: NSRect(x: 0, y: 0, width: 600, height: 480))
+    private var tab = 0                    // 0 옷, 1 과목 배지
     private let W: CGFloat = 600, rowH: CGFloat = 50, cellH: CGFloat = 40
     private var itemRows: Int { return (Wardrobe.items.count + 1) / 2 }       // 옷은 두 줄로 늘어놓는다
 
@@ -193,24 +202,18 @@ final class WardrobeWindow: NSObject {
         self.pet = pet
         super.init()
         NotificationCenter.default.addObserver(forName: Wardrobe.changed, object: nil, queue: .main) { [weak self] _ in
-            if self?.window?.isVisible == true { self?.render() }
+            if Hub.shared.isShowing(.wardrobe) { self?.render() }
         }
     }
 
-    func show() {
-        if window == nil {
-            let h = 150 + 26 + rowH * CGFloat(itemRows) + 40 + cellH * 5 + 40
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: h), styleMask: [.titled, .closable],
-                             backing: .buffered, defer: false)
-            w.title = "옷장"
-            w.isReleasedWhenClosed = false
-            Theme.dress(w)
-            w.center()
-            window = w
-        }
+    func pageView(_ id: PageID) -> NSView { return view }
+    func pageWillShow(_ id: PageID) { render() }
+    func debugTab(_ t: Int) { tab = t }
+
+    @objc private func pick(_ sender: NSButton) {
+        tab = sender.tag
         render()
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
+        Hub.shared.layout()
     }
 
     private func label(_ text: String, _ frame: NSRect, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor = .labelColor) -> NSTextField {
@@ -232,73 +235,78 @@ final class WardrobeWindow: NSObject {
     }
 
     private func render() {
-        guard let root = window?.contentView else { return }
-        root.subviews.forEach { $0.removeFromSuperview() }
+        let root = view
         let wd = Wardrobe.shared
-        let H = root.bounds.height
+        let H: CGFloat = 150 + 44 + (tab == 0 ? rowH * CGFloat(itemRows) + 8 : 24 + cellH * 5) + 40
+        root.setFrameSize(NSSize(width: W, height: H))
+        root.subviews.forEach { $0.removeFromSuperview() }
 
         // 위: 지금 모습과 가진 수
         root.addSubview(picture(wd.wornRows, NSRect(x: 20, y: H - 132, width: 144, height: 112), scale: 4))
-        root.addSubview(label("꼬마 뱁새 \(wd.minis)마리", NSRect(x: 180, y: H - 62, width: 240, height: 26), size: 20, weight: .semibold))
-        root.addSubview(label("오늘 받은 수 \(wd.earnedToday) / \(Wardrobe.dailyCap)", NSRect(x: 180, y: H - 84, width: 240, height: 16), size: 12, color: .secondaryLabelColor))
+        root.addSubview(label("꼬마 뱁새 \(wd.minis)마리", NSRect(x: 180, y: H - 62, width: 300, height: 26), size: 20, weight: .semibold, color: Theme.ink))
+        root.addSubview(label("오늘 받은 수 \(wd.earnedToday) / \(Wardrobe.dailyCap)", NSRect(x: 180, y: H - 84, width: 300, height: 16), size: 12, color: Theme.ink2))
         let how = NSTextField(wrappingLabelWithString: "문제를 맞히면 1마리. 다섯 번 연속으로 맞혀 펑 터지면, 흩어지는 꼬마들을 눌러서 잡으세요.")
-        how.frame = NSRect(x: 180, y: H - 128, width: 240, height: 36)
+        how.frame = NSRect(x: 180, y: H - 128, width: 340, height: 36)
         how.font = .systemFont(ofSize: 11)
-        how.textColor = .secondaryLabelColor
+        how.textColor = Theme.ink2
         root.addSubview(how)
-        let line = NSBox(frame: NSRect(x: 20, y: H - 146, width: W - 40, height: 1))
-        line.boxType = .separator
-        root.addSubview(line)
+        root.addSubview(Theme.line(x: 20, y: H - 146, width: W - 40))
 
-        // 물건 목록 (두 줄)
-        root.addSubview(Theme.stamp("옷", x: 20, y: H - 150 - 20))
+        // 옷 | 과목 배지 가운데 하나만 보여 준다.
         let have = Wardrobe.items.filter { wd.owns($0.id) }.count
-        root.addSubview(label("\(have) / \(Wardrobe.items.count)개 모음", NSRect(x: 52, y: H - 150 - 20, width: 200, height: 16), size: 11, color: Theme.ink2))
-        let colW = (W - 40 - 16) / 2
-        let listTop = H - 150 - 26
-        for (i, it) in Wardrobe.items.enumerated() {
-            let x = 20 + CGFloat(i % 2) * (colW + 16), y = listTop - CGFloat(i / 2 + 1) * rowH
-            let have = wd.owns(it.id)
-            root.addSubview(picture(have ? wd.rowsTrying(it.id) : [it.row], NSRect(x: x, y: y - 3, width: 72, height: 50), scale: 2))
-            root.addSubview(label(it.name, NSRect(x: x + 76, y: y + 24, width: colW - 76 - 80, height: 18), size: 13, weight: .medium))
-            var sub = it.slot.rawValue
-            if !have { sub += " · \(it.price)마리" } else if wd.isWorn(it.id) { sub += " · 입고 있어요" }
-            root.addSubview(label(sub, NSRect(x: x + 76, y: y + 7, width: colW - 76 - 80, height: 16), size: 11, color: have || wd.minis >= it.price ? Theme.ink2 : Theme.ink3))
-            let b = PxButton(title: have ? (wd.isWorn(it.id) ? "벗기" : "입히기") : "사기", target: self, action: have ? #selector(wear(_:)) : #selector(buy(_:)))
-            b.frame = NSRect(x: x + colW - 76, y: y + 9, width: 76, height: 30)
-            b.identifier = NSUserInterfaceItemIdentifier(it.id)
-            b.isEnabled = have || wd.minis >= it.price
-            b.primary = !have && wd.minis >= it.price
-            root.addSubview(b)
-        }
-        let y = listTop - CGFloat(itemRows + 1) * rowH
+        let got = Wardrobe.badges.filter { wd.owns($0.id) }.count
+        let tabY = H - 150 - 36
+        let tabViews = Hub.tabs(["옷 \(have)/\(Wardrobe.items.count)", "과목 배지 \(got)/\(Wardrobe.badges.count)"], selected: tab, x: 20, y: tabY, target: self, action: #selector(pick(_:)))
+        tabViews.forEach { root.addSubview($0) }
+        let listTop = tabY - 8
 
-        // 과목 배지: 한 과목에서 100문제를 맞히면 받는다. 받은 것은 누르면 달고, 다시 누르면 뗀다.
-        root.addSubview(Theme.stamp("과목 배지", x: 20, y: y + rowH - 32))
-        root.addSubview(label("한 과목에서 \(Wardrobe.medalGoal)문제를 맞히면 받아요 (목에 답니다)", NSRect(x: 84, y: y + rowH - 32, width: W - 110, height: 16), size: 11, color: Theme.ink2))
-        let top = y + rowH - 38 - cellH
-        let cw = (W - 40) / 5
-        for (i, it) in Wardrobe.badges.enumerated() {
-            let have = wd.owns(it.id), n = wd.topicCorrect[it.note] ?? 0
-            let b = PxButton(title: "", target: self, action: #selector(wear(_:)))
-            b.frame = NSRect(x: 20 + CGFloat(i % 5) * cw, y: top - CGFloat(i / 5) * cellH, width: cw - 4, height: cellH - 4)
-            b.bezelStyle = .regularSquare
-            b.isBordered = have
-            b.identifier = NSUserInterfaceItemIdentifier(it.id)
-            b.isEnabled = have
-            let short = it.note.replacingOccurrences(of: "소아청소년과", with: "소아").replacingOccurrences(of: "정신건강의학과", with: "정신")
-            let mark = wd.isWorn(it.id) ? "● " : ""
-            let text = NSMutableAttributedString(string: mark + short + "\n", attributes: [.font: NSFont.systemFont(ofSize: 11, weight: have ? .semibold : .regular),
-                                                                                       .foregroundColor: have ? NSColor.labelColor : NSColor.tertiaryLabelColor])
-            text.append(NSAttributedString(string: have ? "받음" : "\(n)/\(Wardrobe.medalGoal)", attributes: [.font: NSFont.systemFont(ofSize: 10),
-                                                                                                         .foregroundColor: NSColor.secondaryLabelColor]))
-            let para = NSMutableParagraphStyle()
-            para.alignment = .center
-            text.addAttribute(.paragraphStyle, value: para, range: NSRange(location: 0, length: text.length))
-            b.attributedTitle = text
-            root.addSubview(b)
+        if tab == 0 {
+            let colW = (W - 40 - 16) / 2
+            for (i, it) in Wardrobe.items.enumerated() {
+                let x = 20 + CGFloat(i % 2) * (colW + 16), y = listTop - CGFloat(i / 2 + 1) * rowH
+                let have = wd.owns(it.id)
+                root.addSubview(picture(have ? wd.rowsTrying(it.id) : [it.row], NSRect(x: x, y: y - 3, width: 72, height: 50), scale: 2))
+                root.addSubview(label(it.name, NSRect(x: x + 76, y: y + 24, width: colW - 76 - 80, height: 18), size: 13, weight: .medium, color: Theme.ink))
+                let locked = !have && it.price == 0                 // 왕관: 살 수 없고 전 문항을 풀어야 받는다
+                let can = have || (!locked && wd.minis >= it.price)
+                var sub = it.slot.rawValue
+                if locked {
+                    let p = wd.progress?() ?? (0, 0)
+                    sub = "문제를 전부 풀면 받아요 · \(p.0)/\(p.1)"
+                } else if !have { sub += " · \(it.price)마리" } else if wd.isWorn(it.id) { sub += " · 입고 있어요" }
+                root.addSubview(label(sub, NSRect(x: x + 76, y: y + 7, width: colW - 76 - 80, height: 16), size: 11, color: can ? Theme.ink2 : Theme.ink3))
+                let b = PxButton(title: have ? (wd.isWorn(it.id) ? "벗기" : "입히기") : locked ? "잠김" : "사기", target: self, action: have ? #selector(wear(_:)) : #selector(buy(_:)))
+                b.frame = NSRect(x: x + colW - 76, y: y + 9, width: 76, height: 30)
+                b.identifier = NSUserInterfaceItemIdentifier(it.id)
+                b.isEnabled = can
+                b.primary = !have && can
+                root.addSubview(b)
+            }
+        } else {
+            // 과목 배지: 한 과목에서 100문제를 맞히면 받는다. 받은 것은 누르면 달고, 다시 누르면 뗀다.
+            root.addSubview(label("한 과목에서 \(Wardrobe.medalGoal)문제를 맞히면 받아요. 받은 배지를 누르면 목에 답니다.", NSRect(x: 20, y: listTop - 20, width: W - 40, height: 16), size: 11, color: Theme.ink2))
+            let top = listTop - 24 - cellH
+            let cw = (W - 40) / 5
+            for (i, it) in Wardrobe.badges.enumerated() {
+                let have = wd.owns(it.id), n = wd.topicCorrect[it.note] ?? 0
+                let b = PxButton(title: "", target: self, action: #selector(wear(_:)))
+                b.frame = NSRect(x: 20 + CGFloat(i % 5) * cw, y: top - CGFloat(i / 5) * cellH, width: cw - 4, height: cellH - 4)
+                b.identifier = NSUserInterfaceItemIdentifier(it.id)
+                b.isEnabled = have
+                let short = it.note.replacingOccurrences(of: "소아청소년과", with: "소아").replacingOccurrences(of: "정신건강의학과", with: "정신")
+                let mark = wd.isWorn(it.id) ? "● " : ""
+                let text = NSMutableAttributedString(string: mark + short + "\n", attributes: [.font: NSFont.systemFont(ofSize: 11, weight: have ? .semibold : .regular),
+                                                                                           .foregroundColor: have ? Theme.ink : Theme.ink3])
+                text.append(NSAttributedString(string: have ? "받음" : "\(n)/\(Wardrobe.medalGoal)", attributes: [.font: NSFont.systemFont(ofSize: 10),
+                                                                                                             .foregroundColor: Theme.ink2]))
+                let para = NSMutableParagraphStyle()
+                para.alignment = .center
+                text.addAttribute(.paragraphStyle, value: para, range: NSRange(location: 0, length: text.length))
+                b.attributedTitle = text
+                root.addSubview(b)
+            }
         }
-        root.addSubview(label("이 Mac 에 저장됩니다. 입은 옷은 마을에서 친구에게 보여요.", NSRect(x: 20, y: 14, width: W - 40, height: 16), size: 11, color: .tertiaryLabelColor))
+        root.addSubview(label("이 Mac 에 저장됩니다. 입은 옷은 마을에서 친구에게 보여요.", NSRect(x: 20, y: 14, width: W - 40, height: 16), size: 11, color: Theme.ink3))
     }
 
     @objc private func buy(_ sender: NSButton) {
@@ -309,12 +317,5 @@ final class WardrobeWindow: NSObject {
     @objc private func wear(_ sender: NSButton) {
         guard let id = sender.identifier?.rawValue else { return }
         Wardrobe.shared.toggleWear(id)
-    }
-
-    // 동작 확인용: 창을 PNG 로 저장한다.
-    func snapshot(to url: URL) {
-        guard let v = window?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
-        v.cacheDisplay(in: v.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 }

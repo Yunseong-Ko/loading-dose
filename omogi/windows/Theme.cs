@@ -211,7 +211,7 @@ namespace Omogi
         /// 종이 결이 준비됐는지 (자체 점검용)
         public static bool HasPaper { get { return Paper != null; } }
 
-        static bool IsPaper(Control c) { return c is ThemedForm || c is PaperPanel; }
+        static bool IsPaper(Control c) { return c is ThemedForm || c is PaperPanel || c is PagePanel; }
 
         /// c 의 왼쪽 위가 종이의 기준점(창 내용의 왼쪽 위)에서 얼마나 떨어져 있는지. c 가 종이 위에 놓인 것이 아니면 false.
         static bool PaperOffset(Control c, out Point offset)
@@ -232,7 +232,7 @@ namespace Omogi
                 if (p == null)
                 {
                     offset = new Point(x, y);
-                    return cur is PaperPanel;
+                    return cur is PaperPanel || cur is PagePanel;
                 }
                 if (!IsPaper(p)) return false;
                 x += cur.Left;
@@ -762,6 +762,33 @@ namespace Omogi
         {
             Theme.PaintBehind(e.Graphics, this);
         }
+    }
+
+    /// 창 안에서 갈아 끼우는 화면 하나 (홈·기록·옷장…). 예전에는 화면마다 창이 따로 있었는데, 이제는 창(HubForm) 하나가
+    /// 이 판들을 번갈아 보여 준다. 화면은 제 내용에 맞춰 Size 를 정하고, 창이 그 크기에 맞춘다 (화면보다 길면 창이 스크롤한다).
+    class PagePanel : ContainerControl
+    {
+        public PagePanel()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            AutoScaleMode = AutoScaleMode.None;         // 자동 배율은 쓰지 않는다. 크기는 Dpi.S() 와 잰 글자 크기로 직접 정한다.
+            BackColor = Theme.Bg;
+            ForeColor = Theme.Ink;
+            Font = Theme.Ui(9f);
+            TabStop = false;
+            Visible = false;                            // 창이 이 화면을 고를 때 보이게 한다
+        }
+
+        protected override void OnPaintBackground(PaintEventArgs e)
+        {
+            Theme.PaintBehind(e.Graphics, this);
+        }
+
+        /// 화면이 보이기 직전에 불린다. 여기서 내용을 지금 상태로 다시 그린다.
+        public virtual void WillShow() { }
+
+        /// 화면이 보인 직후에 불린다 (입력 칸에 커서를 두거나, 서버에서 새 소식을 받아 올 때).
+        public virtual void DidShow() { }
     }
 
     /// 그림 한 장 (픽셀 그림은 미리 키워서 준다). 바닥은 놓인 곳의 종이 결이나 카드 색을 그대로 잇는다.

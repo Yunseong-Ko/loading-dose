@@ -1008,29 +1008,22 @@ namespace Omogi
         }
     }
 
-    // ───────────────────── 창 ─────────────────────
-    /// 세 창의 공통 부분: 크기가 고정된 창, 닫으면 숨기기만 한다. 좌표는 96dpi 기준으로 적고 S()/R() 로 화면 배율에 맞춘다.
-    class LetterForm : ThemedForm
+    // ───────────────────── 화면 ─────────────────────
+    /// 편지 화면 셋(편지함·편지 쓰기·친구)의 공통 부분. 창(HubForm) 안에 끼워진다.
+    /// 좌표는 96dpi 기준으로 적고 S()/R() 로 화면 배율에 맞춘다.
+    class LetterPage : PagePanel
     {
         protected readonly float K;
         readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
 
-        protected LetterForm(string title, int width, int height)
+        protected LetterPage(string title, int width, int height)
         {
             float dpi = 96f;
             try { using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) dpi = g.DpiX; }
             catch { }
             K = dpi / 96f;
             Text = title;
-            AutoScaleMode = AutoScaleMode.Dpi;          // 기준 크기를 주지 않으므로 자동 배율은 일어나지 않는다. 배율은 S() 로 직접 맞춘다.
-            FormBorderStyle = FormBorderStyle.FixedSingle;
-            MaximizeBox = false;
-            StartPosition = FormStartPosition.Manual;
-            ShowInTaskbar = true;
-            ClientSize = new Size(S(width), S(height));
-            Dpi.Center(this);
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
-            catch { }
+            Size = new Size(S(width), S(height));
         }
 
         protected int S(int v) { return (int)Math.Round(v * K); }
@@ -1058,63 +1051,9 @@ namespace Omogi
             return t;
         }
 
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            if (e.CloseReason == CloseReason.UserClosing)
-            {
-                e.Cancel = true;
-                Hide();
-            }
-            base.OnFormClosing(e);
-        }
-
-        /// 보이게 하고 앞으로 가져온다.
-        public void Front()
-        {
-            if (!Visible) Show();
-            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-            Activate();
-            BringToFront();
-        }
-
         protected void Warn(string title, string text)
         {
-            MessageBox.Show(Visible ? this : null, text, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
-        }
-
-        bool snapping;
-        protected override bool ShowWithoutActivation { get { return snapping; } }
-
-        /// 창을 그림 파일로 남긴다 (자체 점검에서 쓴다). 숨겨진 창이면 화면 밖에서 잠깐 띄워 그린 뒤 다시 숨긴다
-        /// (한 번도 보인 적 없는 창은 안쪽 컨트롤이 아직 만들어지지 않아 빈 그림이 되기 때문이다).
-        public void Snapshot(string pngPath)
-        {
-            bool hidden = !Visible;
-            if (hidden)
-            {
-                snapping = true;
-                StartPosition = FormStartPosition.Manual;
-                Location = new Point(-32000, -32000);
-                Show();
-            }
-            try
-            {
-                Update();
-                using (var bmp = new Bitmap(Math.Max(1, Width), Math.Max(1, Height)))
-                {
-                    DrawToBitmap(bmp, new Rectangle(0, 0, bmp.Width, bmp.Height));
-                    bmp.Save(pngPath, ImageFormat.Png);
-                }
-            }
-            finally
-            {
-                if (hidden)
-                {
-                    Hide();
-                    snapping = false;
-                    Dpi.Center(this);
-                }
-            }
+            MessageBox.Show(Visible ? FindForm() : null, text, title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }
 
         protected override void Dispose(bool disposing)
@@ -1156,7 +1095,7 @@ namespace Omogi
     }
 
     // ── 편지 쓰기 ──
-    sealed class ComposeForm : LetterForm
+    sealed class ComposePage : LetterPage
     {
         readonly LetterBox box;
         readonly ComboBox friendPicker = new ComboBox();
@@ -1165,10 +1104,12 @@ namespace Omogi
         readonly PillButton sendButton = new PillButton();
         List<Friend> composeFriends = new List<Friend>();
         bool sending;
-        /// "친구 추가…" 를 눌렀을 때
+        /// "친구 추가…" 를 눌렀을 때 (친구 화면으로 간다)
         public Action AddFriend;
+        /// 편지를 맡기고 난 뒤 (편지함으로 돌아간다)
+        public Action Sent;
 
-        public ComposeForm(LetterBox box) : base("편지 쓰기", 380, 300)
+        public ComposePage(LetterBox box) : base("편지 쓰기", 380, 300)
         {
             this.box = box;
             SuspendLayout();
@@ -1189,6 +1130,14 @@ namespace Omogi
             Theme.Tint(editor);
             editor.Bounds = R(20, 54, 340, 150);
             editor.TextChanged += (s, e) => UpdateCounter();
+            // Ctrl+Enter 로 보낸다.
+            editor.KeyDown += (s, e) =>
+            {
+                if (!e.Control || e.KeyCode != Keys.Enter) return;
+                e.Handled = true;
+                e.SuppressKeyPress = true;
+                if (sendButton.Enabled) SendTapped();
+            };
             counter = MakeLabel("0 / " + LetterRules.MaxChars, R(20, 210, 340, 18), 9f, false, Theme.Ink2);
             counter.Align = HorizontalAlignment.Right;
             var hint = MakeLabel("30분에서 3시간 사이에 도착해요. 가끔은 오모기가 길을 잃기도 해요.", R(20, 236, 190, 52), 8.25f, false, Theme.Ink2);
@@ -1197,25 +1146,19 @@ namespace Omogi
             sendButton.Bounds = R(214, 246, 150, 35);
             sendButton.Click += (s, e) => SendTapped();
             Controls.AddRange(new Control[] { friendPicker, add, editor, counter, hint, sendButton });
-            KeyPreview = true;
             ResumeLayout(false);
             Prepare();
         }
 
-        // Ctrl+Enter 로 보낸다.
-        protected override void OnKeyDown(KeyEventArgs e)
+        public override void WillShow() { Prepare(); }
+
+        public override void DidShow()
         {
-            if (e.Control && e.KeyCode == Keys.Enter)
-            {
-                e.Handled = true;
-                e.SuppressKeyPress = true;
-                if (sendButton.Enabled) SendTapped();
-                return;
-            }
-            base.OnKeyDown(e);
+            FocusEditor();
+            if (!SelfTest.Running) box.RefreshFriends();        // 자체 점검에서는 네트워크를 쓰지 않는다
         }
 
-        /// 창을 열 때마다: 받는 사람 목록을 처음부터 다시 채운다.
+        /// 화면을 열 때마다: 받는 사람 목록을 처음부터 다시 채운다.
         public void Prepare()
         {
             composeFriends = new List<Friend>();
@@ -1272,13 +1215,13 @@ namespace Omogi
                 }
                 editor.Text = "";
                 UpdateCounter();
-                Hide();
+                if (Sent != null) Sent();
             });
         }
     }
 
     // ── 편지함 ──
-    sealed class InboxForm : LetterForm
+    sealed class InboxPage : LetterPage
     {
         const int MaxShown = 300;      // 화면에 그리는 편지 수 (파일에는 모두 남아 있다)
         readonly LetterBox box;
@@ -1287,19 +1230,37 @@ namespace Omogi
         readonly Panel list = new Panel();
         static readonly CultureInfo korean = CultureInfo.GetCultureInfo("ko-KR");
 
-        public InboxForm(LetterBox box) : base("편지함", 420, 480)
+        /// "편지 쓰기" 를 눌렀을 때 (편지 쓰기 화면으로 간다)
+        public Action Write;
+        /// 화면이 보인 직후 (새 편지를 읽음으로 바꾸고 서버에서 새 편지를 받아 온다)
+        public Action Opened;
+
+        public InboxPage(LetterBox box) : base("편지함", 420, 480)
         {
             this.box = box;
             SuspendLayout();
-            SetUpTab(tabInbox, false, 106);
-            SetUpTab(tabSent, true, 214);
+            SetUpTab(tabInbox, false, 16);
+            SetUpTab(tabSent, true, 124);
+            var write = new PillButton("편지 쓰기") { Bounds = R(420 - 16 - 110, 9, 110, 32), Primary = true };
+            write.Click += (s, e) => { if (Write != null) Write(); };
             list.Bounds = R(0, 50, 420, 430);
             list.AutoScroll = true;
             list.BackColor = Theme.Panel;
-            Controls.AddRange(new Control[] { tabInbox, tabSent, list });
+            Controls.AddRange(new Control[] { tabInbox, tabSent, write, list });
             ResumeLayout(false);
             RenderList();
         }
+
+        public override void WillShow()
+        {
+            if (box.UnreadCount > 0) SelectInboxTab();
+            RenderList();
+        }
+
+        public override void DidShow() { if (Opened != null) Opened(); }
+
+        /// 자체 점검용: 고른 탭의 글자
+        public string TabLit { get { return tabSent.Primary ? tabSent.Text : tabInbox.Text; } }
 
         // 고른 쪽이 초록이다.
         void SetUpTab(PillButton b, bool sent, int x)
@@ -1326,6 +1287,13 @@ namespace Omogi
 
         public void RenderList()
         {
+            // 편지 목록은 이 화면 안에서 스크롤한다. 높이는 창에 들어가는 만큼만 잡는다 (낮은 화면에서 창과 목록이 둘 다 스크롤하지 않게).
+            int listH = Math.Max(S(200), Math.Min(S(430), HubForm.PageRoom - S(50)));
+            if (list.Height != listH)
+            {
+                list.Bounds = new Rectangle(0, S(50), S(420), listH);
+                Size = new Size(S(420), S(50) + listH);
+            }
             list.SuspendLayout();
             list.AutoScrollPosition = new Point(0, 0);
             var old = list.Controls.Cast<Control>().ToList();
@@ -1361,7 +1329,7 @@ namespace Omogi
             if (!showSent)
             {
                 foreach (var l in box.Inbox.Take(MaxShown)) add(l.FromName + " · " + Stamp(l.At), l.Read ? null : "새 편지", l.Body);
-                if (box.Inbox.Count == 0) add("아직 받은 편지가 없어요", null, "메뉴의 ‘편지 쓰기’에서 나에게 연습 편지를 보내 보세요.");
+                if (box.Inbox.Count == 0) add("아직 받은 편지가 없어요", null, "위의 ‘편지 쓰기’에서 나에게 연습 편지를 보내 보세요.");
             }
             else
             {
@@ -1375,7 +1343,7 @@ namespace Omogi
     }
 
     // ── 친구 ──
-    sealed class FriendsForm : LetterForm
+    sealed class FriendsPage : LetterPage
     {
         const int W = 400, BaseHeight = 490;
         readonly LetterBox box;
@@ -1384,13 +1352,24 @@ namespace Omogi
         List<Friend> rowFriends = new List<Friend>();
         bool busy;
 
-        public FriendsForm(LetterBox box) : base("친구", W, BaseHeight)
+        public FriendsPage(LetterBox box) : base("친구", W, BaseHeight)
         {
             this.box = box;
             nameField.MaxLength = 40;
             codeField.MaxLength = 40;
             handleField.MaxLength = 40;
             RenderFriends();
+        }
+
+        public override void WillShow()
+        {
+            ClearNote();
+            RenderFriends();
+        }
+
+        public override void DidShow()
+        {
+            if (!SelfTest.Running) box.RefreshFriends();        // 자체 점검에서는 네트워크를 쓰지 않는다
         }
 
         public void ClearNote() { note = ""; }
@@ -1437,19 +1416,19 @@ namespace Omogi
             foreach (Control c in old) if (!IsField(c)) c.Dispose();
 
             Color gray = Theme.Ink2;
-            // 친구가 많으면 창을 그만큼 키운다 (네 명까지는 기본 높이).
+            // 친구가 많으면 화면을 그만큼 키운다 (네 명까지는 기본 높이). 창이 따라온다.
             rowFriends = box.Profile == null ? new List<Friend>()
                 : box.ServerFriends.OrderBy(f => f.Incoming ? 0 : f.Status == "accepted" ? 1 : 2).Take(12).ToList();
             int height = BaseHeight + Math.Max(0, rowFriends.Count - 4) * 44;
             var size = new Size(S(W), S(height));
-            if (ClientSize != size) ClientSize = size;       // 왼쪽 위 자리는 그대로다
+            if (Size != size) Size = size;
 
             try
             {
                 if (!box.ServerAvailable)
                 {
                     Txt head = AddLabel("아직 편지 서버가 연결되지 않았어요", 24, 36, W - 48, 24, 11.25f, true);
-                    AddLabel("지금은 ‘편지 쓰기’에서 나에게 보내는 연습 편지만 쓸 수 있어요. 서버가 준비되면 이 창에서 친구 코드를 주고받아 친구를 맺게 됩니다.",
+                    AddLabel("지금은 ‘편지 쓰기’에서 나에게 보내는 연습 편지만 쓸 수 있어요. 서버가 준비되면 이 화면에서 친구 코드를 주고받아 친구를 맺게 됩니다.",
                              24, Unscale(head.Bottom) + 10, W - 48, 76, 9.75f, false, gray);
                     return;
                 }
@@ -1459,7 +1438,7 @@ namespace Omogi
                 {
                     // 글자 높이를 재서 그만큼씩 내려간다 (줄이 늘어도 아래 것과 겹치지 않는다).
                     Txt head = AddLabel("친구와 편지 주고받기", 24, 30, W - 48, 24, 11.25f, true);
-                    Txt about = AddLabel("시작하면 아래 이름과 편지를 잠그는 공개 키가 편지 서버에 저장되고, 친구 코드가 만들어져요. 이메일이나 비밀번호는 필요 없어요.\n\n편지 내용은 받는 친구만 열 수 있게 잠가서 보내므로 서버에서는 읽을 수 없어요. 언제든 이 창에서 서버의 내 정보를 지울 수 있어요.",
+                    Txt about = AddLabel("시작하면 아래 이름과 편지를 잠그는 공개 키가 편지 서버에 저장되고, 친구 코드가 만들어져요. 이메일이나 비밀번호는 필요 없어요.\n\n편지 내용은 받는 친구만 열 수 있게 잠가서 보내므로 서버에서는 읽을 수 없어요. 언제든 이 화면에서 서버의 내 정보를 지울 수 있어요.",
                              24, Unscale(head.Bottom) + 8, W - 48, 160, 9.75f, false, gray);
                     int fy = Math.Max(232, Unscale(about.Bottom) + 14);
                     Txt nameLabel = AddLabel("친구에게 보일 이름", 24, fy, W - 48, 18, 9f);
@@ -1602,7 +1581,7 @@ namespace Omogi
 
         bool Confirm(string title, string text)
         {
-            return MessageBox.Show(this, text, title, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.OK;
+            return MessageBox.Show(FindForm(), text, title, MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) == DialogResult.OK;
         }
 
         void BlockTapped(Friend f)
@@ -1618,83 +1597,81 @@ namespace Omogi
         }
     }
 
+    /// 편지 화면 셋(편지함·편지 쓰기·친구)을 만들어 두고, 서로 오가는 길을 이어 준다. 화면은 창(HubForm) 하나 안에서 바뀐다.
     sealed class LetterWindows
     {
         readonly LetterBox box;
-        ComposeForm compose;
-        InboxForm inbox;
-        FriendsForm friends;
+        ComposePage compose;
+        InboxPage inbox;
+        FriendsPage friends;
         bool quiet;        // 편지함을 열면서 읽음으로 바꾸는 동안은 다시 그리지 않는다
+        /// 창에서 이 화면을 연다 (TrayApp 이 이어 준다).
+        public Action<PageId> Open;
 
         public LetterWindows(LetterBox box)
         {
             this.box = box;
             box.Changed += () =>
             {
-                if (inbox != null && inbox.Visible && !quiet) inbox.RenderList();
-                if (friends != null && friends.Visible) friends.RenderFriends();
-                if (compose != null && compose.Visible) compose.ReloadPicker();
+                if (Alive(inbox) && inbox.Visible && !quiet) inbox.RenderList();
+                if (Alive(friends) && friends.Visible) friends.RenderFriends();
+                if (Alive(compose) && compose.Visible) compose.ReloadPicker();
             };
         }
 
-        static bool Alive(Form f) { return f != null && !f.IsDisposed; }
+        static bool Alive(Control c) { return c != null && !c.IsDisposed; }
 
-        /// 창을 (보이지 않게) 만들어 돌려준다. 그림으로 남길 때 쓴다.
-        public ComposeForm ComposeForm
+        void Go(PageId id) { if (Open != null) Open(id); }
+
+        /// 화면을 (없으면 만들어) 돌려준다.
+        public ComposePage ComposePage
         {
             get
             {
-                if (!Alive(compose)) { compose = new ComposeForm(box); compose.AddFriend = ShowFriends; }
+                if (!Alive(compose))
+                {
+                    compose = new ComposePage(box);
+                    compose.AddFriend = ShowFriends;
+                    compose.Sent = ShowInbox;           // 편지를 맡기면 편지함으로 돌아간다
+                }
                 return compose;
             }
         }
 
-        public InboxForm InboxForm
+        public InboxPage InboxPage
         {
             get
             {
-                if (!Alive(inbox)) inbox = new InboxForm(box);
+                if (!Alive(inbox))
+                {
+                    inbox = new InboxPage(box);
+                    inbox.Write = ShowCompose;
+                    inbox.Opened = InboxOpened;
+                }
                 return inbox;
             }
         }
 
-        public FriendsForm FriendsForm
+        public FriendsPage FriendsPage
         {
             get
             {
-                if (!Alive(friends)) friends = new FriendsForm(box);
+                if (!Alive(friends)) friends = new FriendsPage(box);
                 return friends;
             }
         }
 
-        public void ShowCompose()
-        {
-            ComposeForm w = ComposeForm;
-            w.Prepare();
-            w.Front();
-            w.FocusEditor();
-            box.RefreshFriends();
-        }
+        public void ShowCompose() { Go(PageId.Compose); }
+        public void ShowInbox() { Go(PageId.Letters); }
+        public void ShowFriends() { Go(PageId.Friends); }
 
-        public void ShowInbox()
+        // 편지함이 보인 직후: 새 편지 표시는 이번에 그린 화면에만 남기고 읽음으로 바꾼다.
+        void InboxOpened()
         {
-            InboxForm w = InboxForm;
-            if (box.UnreadCount > 0) w.SelectInboxTab();
-            w.RenderList();
-            w.Front();
             quiet = true;
-            try { box.MarkAllRead(); }       // 새 편지 표시는 이번에 그린 화면에만 남는다
+            try { box.MarkAllRead(); }
             finally { quiet = false; }
-            box.Poll(true);
-        }
-
-        public void ShowFriends()
-        {
-            FriendsForm w = FriendsForm;
-            w.ClearNote();
-            w.RenderFriends();
-            w.Front();
-            box.RefreshFriends();
+            if (!SelfTest.Running) box.Poll(true);      // 자체 점검에서는 네트워크를 쓰지 않는다
         }
     }
 

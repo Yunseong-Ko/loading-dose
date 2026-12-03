@@ -432,11 +432,12 @@ final class LetterBox {
 }
 
 // ───────────────────── 창 ─────────────────────
-final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
+final class LetterWindows: NSObject, NSTextViewDelegate, HubPage {
     private let box: LetterBox
-    private var compose: NSWindow?
-    private var inbox: NSWindow?
-    private var friendsWindow: NSWindow?
+    private let composeView = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 310))
+    private let inboxView = NSView(frame: NSRect(x: 0, y: 0, width: 420, height: 480))
+    private let friendsView = NSView(frame: NSRect(x: 0, y: 0, width: 400, height: 490))
+    private var composeBuilt = false, inboxBuilt = false
     private var composeFriends: [Friend] = []
     private let friendPicker = NSPopUpButton(frame: .zero, pullsDown: false)
     private let editor = NSTextView(frame: .zero)
@@ -461,26 +462,26 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
         super.init()
         box.onChange = { [weak self] in
             guard let s = self else { return }
-            if s.inbox?.isVisible == true { s.renderList() }
-            if s.friendsWindow?.isVisible == true { s.renderFriends() }
-            if s.compose?.isVisible == true { s.reloadPicker() }
+            if Hub.shared.isShowing(.letters) { s.renderList() }
+            if Hub.shared.isShowing(.friends) { s.renderFriends() }
+            if Hub.shared.isShowing(.compose) { s.reloadPicker() }
         }
     }
 
-    private func makeWindow(_ title: String, _ size: NSSize) -> NSWindow {
-        let w = NSWindow(contentRect: NSRect(origin: .zero, size: size), styleMask: [.titled, .closable],
-                         backing: .buffered, defer: false)
-        w.title = title
-        w.isReleasedWhenClosed = false
-        Theme.dress(w)
-        w.delegate = self
-        w.center()
-        return w
+    func pageView(_ id: PageID) -> NSView {
+        switch id {
+        case .compose: return composeView
+        case .friends: return friendsView
+        default: return inboxView
+        }
     }
 
-    private func front(_ w: NSWindow) {
-        NSApp.activate(ignoringOtherApps: true)
-        w.makeKeyAndOrderFront(nil)
+    func pageWillShow(_ id: PageID) {
+        switch id {
+        case .compose: showCompose()
+        case .friends: showFriends()
+        default: showInbox()
+        }
     }
 
     private func warn(_ title: String, _ text: String) {
@@ -490,22 +491,14 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
         alert.runModal()
     }
 
-    /// 동작 확인용: 세 창을 띄워 PNG 로 저장한다.
-    func snapshotAll(to dir: URL) {
-        showCompose(); showInbox(); showFriends()
-        for (name, w) in [("compose", compose), ("inbox", inbox), ("friends", friendsWindow)] {
-            guard let v = w?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
-            v.cacheDisplay(in: v.bounds, to: rep)
-            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("letters-\(name).png"))
-        }
-    }
-
     // ── 편지 쓰기 ──
-    func showCompose() {
-        if compose == nil {
-            let w = makeWindow("편지 쓰기", NSSize(width: 380, height: 300))
-            let root = w.contentView!
+    private func showCompose() {
+        if !composeBuilt {
+            composeBuilt = true
+            let root = NSView(frame: NSRect(x: 20, y: 0, width: 380, height: 300))
+            composeView.addSubview(root)
             let toLabel = NSTextField(labelWithString: "받는 사람")
+            toLabel.textColor = Theme.ink
             toLabel.frame = NSRect(x: 20, y: 262, width: 60, height: 18)
             friendPicker.frame = NSRect(x: 84, y: 256, width: 176, height: 28)
             // 친구가 없으면 받는 사람에 연습 상대만 보인다. 여기서 바로 친구를 맺으러 갈 수 있게 한다.
@@ -529,7 +522,7 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
             let hint = NSTextField(wrappingLabelWithString: "30분에서 3시간 사이에 도착해요. 가끔은 오모기가 길을 잃기도 해요.")
             hint.frame = NSRect(x: 20, y: 18, width: 190, height: 44)
             hint.font = .systemFont(ofSize: 11)
-            hint.textColor = .secondaryLabelColor
+            hint.textColor = Theme.ink2
             sendButton.frame = NSRect(x: 214, y: 20, width: 150, height: 32)
             sendButton.primary = true
             sendButton.keyEquivalent = "\r"
@@ -537,17 +530,18 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
             sendButton.target = self
             sendButton.action = #selector(sendTapped)
             for v in [toLabel, friendPicker, scroll, counter, hint, sendButton] as [NSView] { root.addSubview(v) }
-            compose = w
         }
         composeFriends = []
         reloadPicker()
         updateCounter()
-        front(compose!)
-        compose!.makeFirstResponder(editor)
+        DispatchQueue.main.async { [weak self] in
+            if Hub.shared.isShowing(.compose), let s = self { Hub.shared.window?.makeFirstResponder(s.editor) }
+        }
         box.refreshFriends()
     }
 
-    @objc private func addFriendTapped() { showFriends() }
+    @objc private func addFriendTapped() { Hub.shared.open(.friends) }
+    @objc private func writeTapped() { Hub.shared.open(.compose) }
 
     // 친구 목록이 바뀌면(방금 친구가 됐을 때 등) 받는 사람 목록도 고른 것을 지키며 새로 채운다.
     private func reloadPicker() {
@@ -583,16 +577,20 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
             }
             s.editor.string = ""
             s.updateCounter()
-            s.compose?.orderOut(nil)
+            Hub.shared.open(.letters)
         }
     }
 
     // ── 편지함 ──
-    func showInbox() {
-        if inbox == nil {
-            let w = makeWindow("편지함", NSSize(width: 420, height: 480))
-            let root = w.contentView!
-            tabs.frame = NSRect(x: 110, y: 440, width: 200, height: 26)
+    private func showInbox() {
+        if !inboxBuilt {
+            inboxBuilt = true
+            let root = inboxView
+            tabs.frame = NSRect(x: 16, y: 440, width: 200, height: 26)
+            let write = PxButton(title: "편지 쓰기", target: self, action: #selector(writeTapped))
+            write.frame = NSRect(x: 420 - 16 - 110, y: 436, width: 110, height: 32)
+            write.primary = true
+            root.addSubview(write)
             tabs.selectedSegment = 0
             tabs.target = self
             tabs.action = #selector(tabChanged)
@@ -607,11 +605,9 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
             scroll.documentView = list
             root.addSubview(tabs)
             root.addSubview(scroll)
-            inbox = w
         }
         if box.unreadCount > 0 { tabs.selectedSegment = 0 }
         renderList()
-        front(inbox!)
         box.markAllRead()       // 새 편지 표시는 이번에 그린 화면에만 남는다
         box.poll(serverNow: true)
     }
@@ -634,7 +630,7 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
         }
         if tabs.selectedSegment == 0 {
             for l in box.inbox { add("\(l.fromName) · \(stamp.string(from: l.at))", l.read ? nil : "새 편지", l.body) }
-            if box.inbox.isEmpty { add("아직 받은 편지가 없어요", nil, "메뉴의 ‘편지 쓰기’에서 나에게 연습 편지를 보내 보세요.") }
+            if box.inbox.isEmpty { add("아직 받은 편지가 없어요", nil, "위의 ‘편지 쓰기’에서 나에게 연습 편지를 보내 보세요.") }
         } else {
             for l in box.sent { add("\(l.toName) · \(stamp.string(from: l.at))", l.lost ? "잃어버림" : nil, l.body) }
             if box.sent.isEmpty { add("아직 보낸 편지가 없어요", nil, "") }
@@ -644,11 +640,9 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
     }
 
     // ── 친구 ──
-    func showFriends() {
-        if friendsWindow == nil { friendsWindow = makeWindow("친구", NSSize(width: 400, height: 490)) }
+    private func showFriends() {
         friendsNote = ""
         renderFriends()
-        front(friendsWindow!)
         box.refreshFriends()
     }
 
@@ -673,48 +667,54 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
 
     // 창의 내용을 지금 상태에 맞게 새로 그린다 (서버 없음 / 시작 전 / 사용 중).
     private func renderFriends() {
-        guard let root = friendsWindow?.contentView else { return }
+        let root = friendsView
         // 글을 쓰던 중이면 지우지 않는다.
-        if let editing = friendsWindow?.firstResponder as? NSTextView, editing.delegate === nameField || editing.delegate === codeField || editing.delegate === handleField,
+        if Hub.shared.isShowing(.friends), let editing = Hub.shared.window?.firstResponder as? NSTextView, editing.delegate === nameField || editing.delegate === codeField || editing.delegate === handleField,
            !editing.string.isEmpty { return }
         root.subviews.forEach { $0.removeFromSuperview() }
         let W: CGFloat = 400
         // 친구가 많으면 창을 그만큼 키운다 (네 명까지는 기본 높이).
         rowFriends = box.profile == nil ? [] : Array(box.serverFriends.sorted {
             ($0.incoming ? 0 : $0.status == "accepted" ? 1 : 2) < ($1.incoming ? 0 : $1.status == "accepted" ? 1 : 2) }.prefix(12))
-        var y: CGFloat = 490 + CGFloat(max(0, rowFriends.count - 4)) * 44
-        if let w = friendsWindow, w.contentView?.frame.height != y {
-            let top = w.frame.maxY
-            w.setContentSize(NSSize(width: W, height: y))
-            w.setFrameTopLeftPoint(NSPoint(x: w.frame.minX, y: top))
+        // 내용에 맞춰 화면 높이를 정한다 (서버 없음·시작 전은 고정, 사용 중은 친구 수만큼).
+        var y: CGFloat = 150
+        if box.serverAvailable && box.profile == nil { y = friendsNote.isEmpty ? 330 : 374 }
+        else if box.serverAvailable {
+            let rowsH = CGFloat(max(1, rowFriends.count)) * 44
+            let noteH: CGFloat = friendsNote.isEmpty ? 0 : 24
+            y = 288 + noteH + rowsH
+        }
+        if abs(root.frame.height - y) > 0.5 {
+            root.setFrameSize(NSSize(width: W, height: y))
+            if Hub.shared.isShowing(.friends) { Hub.shared.layout() }
         }
 
         guard box.serverAvailable else {
-            root.addSubview(label("아직 편지 서버가 연결되지 않았어요", NSRect(x: 24, y: 400, width: W - 48, height: 22), size: 15, weight: .semibold))
+            root.addSubview(label("아직 편지 서버가 연결되지 않았어요", NSRect(x: 24, y: y - 46, width: W - 48, height: 22), size: 15, weight: .semibold))
             root.addSubview(label("지금은 ‘편지 쓰기’에서 나에게 보내는 연습 편지만 쓸 수 있어요. 서버가 준비되면 이 창에서 친구 코드를 주고받아 친구를 맺게 됩니다.",
-                                  NSRect(x: 24, y: 330, width: W - 48, height: 60), color: .secondaryLabelColor))
+                                  NSRect(x: 24, y: y - 116, width: W - 48, height: 60), color: .secondaryLabelColor))
             return
         }
 
         guard let me = box.profile else {
-            root.addSubview(label("친구와 편지 주고받기", NSRect(x: 24, y: 404, width: W - 48, height: 22), size: 15, weight: .semibold))
+            root.addSubview(label("친구와 편지 주고받기", NSRect(x: 24, y: y - 46, width: W - 48, height: 22), size: 15, weight: .semibold))
             root.addSubview(label("시작하면 아래 이름과 편지를 잠그는 공개 키가 편지 서버에 저장되고, 친구 코드가 만들어져요. 이메일이나 비밀번호는 필요 없어요.\n\n편지 내용은 받는 친구만 열 수 있게 잠가서 보내므로 서버에서는 읽을 수 없어요. 언제든 이 창에서 서버의 내 정보를 지울 수 있어요.",
-                                  NSRect(x: 24, y: 270, width: W - 48, height: 124), color: .secondaryLabelColor))
-            root.addSubview(label("친구에게 보일 이름", NSRect(x: 24, y: 236, width: 150, height: 18), size: 12))
-            nameField.frame = NSRect(x: 24, y: 206, width: 220, height: 24)
+                                  NSRect(x: 24, y: y - 180, width: W - 48, height: 124), color: .secondaryLabelColor))
+            root.addSubview(label("친구에게 보일 이름", NSRect(x: 24, y: y - 214, width: 150, height: 18), size: 12))
+            nameField.frame = NSRect(x: 24, y: y - 244, width: 220, height: 24)
             nameField.placeholderString = "20자까지"
             root.addSubview(nameField)
-            root.addSubview(label("아이디 — 친구가 나를 찾을 때 씁니다 (안 정해도 돼요)", NSRect(x: 24, y: 172, width: W - 48, height: 18), size: 12))
-            handleField.frame = NSRect(x: 24, y: 142, width: 220, height: 24)
+            root.addSubview(label("아이디 — 친구가 나를 찾을 때 씁니다 (안 정해도 돼요)", NSRect(x: 24, y: y - 278, width: W - 48, height: 18), size: 12))
+            handleField.frame = NSRect(x: 24, y: y - 308, width: 220, height: 24)
             handleField.placeholderString = "영문 소문자·숫자·_ 3~16자"
             handleField.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
             root.addSubview(handleField)
-            let go = button("시작하기", NSRect(x: 252, y: 138, width: 100, height: 30), #selector(startTapped))
+            let go = button("시작하기", NSRect(x: 252, y: y - 312, width: 100, height: 30), #selector(startTapped))
             go.controlSize = .regular
             go.font = .systemFont(ofSize: 13)
             (go as? PxButton)?.primary = true
             root.addSubview(go)
-            if !friendsNote.isEmpty { root.addSubview(label(friendsNote, NSRect(x: 24, y: 96, width: W - 48, height: 36), size: 12, color: .systemRed)) }
+            if !friendsNote.isEmpty { root.addSubview(label(friendsNote, NSRect(x: 24, y: y - 354, width: W - 48, height: 36), size: 12, color: .systemRed)) }
             return
         }
 
@@ -785,13 +785,13 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
         nameField.stringValue = ""
         codeField.stringValue = ""
         handleField.stringValue = ""
-        friendsWindow?.makeFirstResponder(nil)
+        Hub.shared.window?.makeFirstResponder(nil)
         renderFriends()
     }
 
     @objc private func startTapped() {
         let name = nameField.stringValue, handle = handleField.stringValue
-        friendsWindow?.makeFirstResponder(nil)
+        Hub.shared.window?.makeFirstResponder(nil)
         box.goOnline(name: name, handle: handle) { [weak self] problem in
             if problem == nil { self?.box.poll(serverNow: true) }
             self?.redrawFriends(note: problem ?? "")

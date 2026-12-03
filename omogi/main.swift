@@ -154,7 +154,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         loadTuning()
         buildMenu()
         buildMainMenu()
-        pet.onMailOpen = { [weak self] in self?.letterWindows.showInbox() }
+        pet.onMailOpen = { [weak self] in _ = self; Hub.shared.open(.letters) }
         // 동작 확인용: 옷장을 빈 저장소로 시험한다 (실제 기록은 건드리지 않는다).
         //   맞히기 → 상한 → 사기 → 입히기를 해 보고, 옷장 창과 입은 자세들을 PNG 로 저장한다.
         if let i = args.firstIndex(of: "--wardrobe-selftest"), i + 1 < args.count {
@@ -172,13 +172,20 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             for _ in 0..<5 { wd.answered(correct: true, topic: "해부학", selfGraded: false, popped: false) }
             check("터지는 동작이 꺼져 있으면 5연속에 +10 (\(wd.minis))", wd.minis == 19)
             check("살 수 없으면 거절", !wd.buy("straw") && !wd.owned.contains("straw"))
-            let got = wd.earn(100)
+            let got = wd.earn(1000)
             check("하루 상한 \(Wardrobe.dailyCap) (이번에 \(got), 오늘 \(wd.earnedToday))", wd.earnedToday == Wardrobe.dailyCap && wd.earn(1) == 0)
-            wd.debugGrant(1000)
+            wd.debugGrant(2000)
             let before = wd.minis
-            check("밀짚모자 사기", wd.buy("straw") && wd.minis == before - 80 && !wd.buy("straw"))
+            check("밀짚모자 사기", wd.buy("straw") && wd.minis == before - 100 && !wd.buy("straw"))
             wd.toggleWear("straw")
             check("산 것만 입힘", { wd.toggleWear("crown"); return wd.wornRows == [1] }())
+            check("옷값: 싼 것부터 가파르게, 11개를 더하면 5390, 왕관은 살 수 없음",
+                  Wardrobe.items.map { $0.price } == [50, 100, 150, 220, 300, 400, 520, 650, 800, 1000, 1200, 0] && !wd.buy("crown"))
+            wd.progress = { (2819, 2820) }
+            check("한 문항이라도 남으면 왕관 없음", !wd.owns("crown"))
+            wd.progress = { (2820, 2820) }
+            check("전 문항을 풀면 왕관을 받음", wd.owns("crown"))
+            wd.progress = { (0, 2820) }
             _ = wd.buy("gradcap"); wd.toggleWear("gradcap")
             check("같은 자리는 하나만 (머리: 학사모)", wd.wornRows == [5])
             _ = wd.buy("scarf"); wd.toggleWear("scarf"); _ = wd.buy("glasses"); wd.toggleWear("glasses")
@@ -202,7 +209,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("공부 시작 → 공부 중", Study.shared.studying)
             Study.shared.stop()
             check("공부 끝", !Study.shared.studying && Study.shared.secondsToday >= studied)
-            villageWindow.show()
+            wireHub()
+            Hub.shared.open(.village)
             villageWindow.debugFill([
                 Villager(id: "a", name: "지우", handle: "jiwoo", wear: "scarf,glasses,straw", day: Wardrobe.today(), correct: 42, studySecs: 4500, studying: true, seenSecs: 30),
                 Villager(id: "b", name: "서연", handle: nil, wear: "badge5,crown", day: Wardrobe.today(), correct: nil, studySecs: 0, studying: false, seenSecs: 7200),
@@ -213,15 +221,15 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("접속 중인 친구가 놀러 옴 (\(came), 손님 \(pet.visitorCount))", came && pet.visitorCount == 1)
             check("놀러 가면 화면을 떠남", pet.goPlay(seconds: 50, back: "다녀왔어요") && pet.isOut && !pet.goPlay(seconds: 50, back: ""))
             pet.snapshotPoses(to: dir.appendingPathComponent("wardrobe-poses.png"))
-            wardrobeWindow.show()
-            statsWindow.show()
-            settingsWindow.show()
+            Hub.shared.open(.home)
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                self.wardrobeWindow.snapshot(to: dir.appendingPathComponent("wardrobe-window.png"))
-                self.villageWindow.snapshot(to: dir.appendingPathComponent("village-window.png"))
-                self.statsWindow.snapshot(to: dir.appendingPathComponent("stats-window.png"))
-                self.letterWindows.snapshotAll(to: dir)
-                self.settingsWindow.snapshot(to: dir.appendingPathComponent("settings-window.png"))
+                for (name, id) in [("home", PageID.home), ("stats", .stats), ("wardrobe", .wardrobe), ("village", .village), ("letters", .letters),
+                                   ("compose", .compose), ("friends", .friends), ("settings", .settings), ("subjects", .subjects)] {
+                    Hub.shared.snapshot(id, to: dir.appendingPathComponent("page-\(name).png"))
+                }
+                self.wardrobeWindow.debugTab(1); self.statsWindow.debugTab(1)
+                Hub.shared.snapshot(.wardrobe, to: dir.appendingPathComponent("page-wardrobe-badges.png"))
+                Hub.shared.snapshot(.stats, to: dir.appendingPathComponent("page-stats-days.png"))
                 wd.toggleWear("gradcap")
                 check("벗기", wd.wornRows == [0, 2])
                 try? out.joined(separator: "\n").write(to: dir.appendingPathComponent("wardrobe-result.txt"), atomically: true, encoding: .utf8)
@@ -235,13 +243,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         NotificationCenter.default.addObserver(forName: Wardrobe.changed, object: nil, queue: .main) { [weak self] _ in
             guard let s = self else { return }
             if s.pet.worn != Wardrobe.shared.wornRows { s.pet.setWear(Wardrobe.shared.wornRows) }
-            s.settingsWindow.refresh()
+            s.refreshWindow()
         }
         // 공부 중에는 오모기가 책을 본다.
         NotificationCenter.default.addObserver(forName: Study.changed, object: nil, queue: .main) { [weak self] _ in
             self?.pet.studying = Study.shared.studying
-            self?.settingsWindow.refresh()
+            self?.refreshWindow()
         }
+        wireHub()
         letters.onNewLetter = { [weak self] name in self?.village.letterArrived(from: name) }
         village.start()
         // 처음 켰을 때는 설정 창을 보여 준다 (메뉴 막대 아이콘이 다른 아이콘에 밀려 안 보이는 Mac 이 많다).
@@ -252,7 +261,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if let i = args.firstIndex(of: "--snapshot-settings"), i + 1 < args.count {
             openSettingsWindow()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
-                self.settingsWindow.snapshot(to: URL(fileURLWithPath: args[i + 1]))
+                Hub.shared.snapshot(.home, to: URL(fileURLWithPath: args[i + 1]))
                 NSApp.terminate(nil)
             }
         }
@@ -290,15 +299,47 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         return true
     }
 
+    // 창은 하나(Hub)이고, 아래 것들은 그 안에서 갈아 끼우는 화면이다.
+    private lazy var homePage = HomePage(app: self)
     private lazy var settingsWindow = SettingsWindow(app: self)
-    @objc func openSettingsWindow() { settingsWindow.show() }
+    @objc func openSettingsWindow() { Hub.shared.open(.home) }
+    @objc func openSettingsPage() { Hub.shared.open(.settings) }
     private lazy var wardrobeWindow = WardrobeWindow(pet: pet)
-    @objc func openWardrobe() { wardrobeWindow.show() }
+    @objc func openWardrobe() { Hub.shared.open(.wardrobe) }
     private lazy var statsWindow = StatsWindow(deck: quiz.deck)
-    @objc func openStats() { statsWindow.show() }
+    @objc func openStats() { Hub.shared.open(.stats) }
     private lazy var village = Village(letters: letters, pet: pet)
     private lazy var villageWindow = VillageWindow(village: village, pet: pet)
-    @objc func openVillage() { villageWindow.show() }
+    @objc func openVillage() { Hub.shared.open(.village) }
+
+    private func page(_ id: PageID) -> HubPage {
+        switch id {
+        case .home: return homePage
+        case .stats: return statsWindow
+        case .wardrobe: return wardrobeWindow
+        case .village: return villageWindow
+        case .letters, .friends, .compose: return letterWindows
+        case .settings: return settingsWindow
+        case .subjects: return subjects
+        }
+    }
+    /// 창을 쓸 수 있게 화면을 내주는 곳을 이어 둔다. 켤 때 한 번 부른다.
+    func wireHub() {
+        Hub.shared.provider = { [unowned self] id in self.page(id) }
+        Hub.shared.unread = { [unowned self] in self.letters.unreadCount }
+        if Wardrobe.shared.progress == nil {
+            Wardrobe.shared.progress = { [unowned self] in
+                let s = self.quiz.deck.topicStats
+                return (s.reduce(0) { $0 + $1.seen }, s.reduce(0) { $0 + $1.total })
+            }
+        }
+        NotificationCenter.default.addObserver(forName: Updater.changed, object: nil, queue: .main) { [weak self] _ in self?.refreshWindow() }
+    }
+    /// 홈이나 설정 화면이 보이고 있으면 지금 상태로 다시 그린다.
+    func refreshWindow() {
+        if Hub.shared.isShowing(.home) { homePage.render(); Hub.shared.layout() }
+        else if Hub.shared.isShowing(.settings) { settingsWindow.refresh(); Hub.shared.layout() }
+    }
     @objc func toggleStudy() { if Study.shared.studying { Study.shared.stop() } else { Study.shared.start() } }
 
     /// 설정 창이 그릴 지금 상태
@@ -354,7 +395,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         villageItem.target = self
         menu.addItem(villageItem)
         menu.addItem(.separator())
-        let settingsItem = NSMenuItem(title: "설정 창 열기…", action: #selector(openSettingsWindow), keyEquivalent: "")
+        let settingsItem = NSMenuItem(title: "Omogi 창 열기…", action: #selector(openSettingsWindow), keyEquivalent: "")
         settingsItem.target = self
         menu.addItem(settingsItem)
         let previewItem = NSMenuItem(title: "동작 보기", action: nil, keyEquivalent: "")
@@ -420,7 +461,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 
     // Enter 감지는 키 입력과 AI 앱의 "중지" 버튼을 읽어야 해서, 켤 때 손쉬운 사용 권한이 없으면 요청 창을 띄운다.
     @objc func toggleQuizEnter() {
-        defer { settingsWindow.refresh() }
+        defer { refreshWindow() }
         QuizWatcher.enterOn = !QuizWatcher.enterOn
         quizEnterItem.state = QuizWatcher.enterOn ? .on : .off
         Log.write("퀴즈 Enter 감지 \(QuizWatcher.enterOn ? "켬" : "끔")")
@@ -431,37 +472,37 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     }
 
     @objc func toggleQuizBring() {
-        defer { settingsWindow.refresh() }
+        defer { refreshWindow() }
         QuizWatcher.bringOn = !QuizWatcher.bringOn
         quizBringItem.state = QuizWatcher.bringOn ? .on : .off
     }
 
     @objc func solveNow() { quiz.solveOne() }
-    @objc func openSubjects() { subjects.show() }
+    @objc func openSubjects() { Hub.shared.open(.subjects) }
 
-    @objc func openCompose() { letterWindows.showCompose() }
-    @objc func openInbox() { letterWindows.showInbox() }
-    @objc func openFriends() { letterWindows.showFriends() }
+    @objc func openCompose() { Hub.shared.open(.compose) }
+    @objc func openInbox() { Hub.shared.open(.letters) }
+    @objc func openFriends() { Hub.shared.open(.friends) }
 
     @objc func previewPet(_ sender: NSMenuItem) {
         if let key = sender.representedObject as? String { pet.preview(key) }
     }
 
     @objc func togglePet() {
-        defer { settingsWindow.refresh() }
+        defer { refreshWindow() }
         pet.setEnabled(!Pet.enabled)
         petItem.state = Pet.enabled ? .on : .off
     }
 
     @objc func toggleHabits() {
-        defer { settingsWindow.refresh() }
+        defer { refreshWindow() }
         Pet.habitsOn = !Pet.habitsOn
         habitsItem.state = Pet.habitsOn ? .on : .off
     }
 
     // 집중 모드는 브라우저 창 제목을 읽어야 해서, 켤 때 손쉬운 사용 권한이 없으면 요청 창을 띄운다.
     @objc func toggleFocus() {
-        defer { settingsWindow.refresh() }
+        defer { refreshWindow() }
         FocusGuard.enabled = !FocusGuard.enabled
         focusItem.state = FocusGuard.enabled ? .on : .off
         pet.setOverFullScreen(FocusGuard.enabled)
@@ -477,14 +518,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         if CalendarWatch.enabled {
             CalendarWatch.enabled = false
             calendarItem.state = .off
-            settingsWindow.refresh()
+            refreshWindow()
             return
         }
         calendarWatch.requestAccess { [weak self] ok in
             guard let s = self else { return }
             CalendarWatch.enabled = ok
             s.calendarItem.state = ok ? .on : .off
-            s.settingsWindow.refresh()
+            s.refreshWindow()
             Log.write("일정 알림 \(ok ? "켬" : "켜지 못함 (캘린더 접근 거절)")")
             if ok { s.calendarWatch.check() }
             else {
@@ -510,30 +551,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
 }
 
 // ───────────────────────── O/X 과목 고르기 ─────────────────────────
-final class SubjectsWindow: NSObject {
+final class SubjectsWindow: NSObject, HubPage {
     private let deck: Deck
-    private var window: NSWindow?
+    private let view = NSView(frame: NSRect(x: 0, y: 0, width: 380, height: 520))
     private var topics: [String] = []
     private let countLabel = NSTextField(labelWithString: "")
     init(deck: Deck) { self.deck = deck }
 
-    func show() {
-        if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 380, height: 520), styleMask: [.titled, .closable],
-                             backing: .buffered, defer: false)
-            w.title = "O/X 과목 고르기"
-            w.isReleasedWhenClosed = false
-            Theme.dress(w)
-            w.center()
-            window = w
-        }
-        render()
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
-    }
+    func pageView(_ id: PageID) -> NSView { return view }
+    func pageWillShow(_ id: PageID) { render() }
 
     private func render() {
-        guard let root = window?.contentView else { return }
+        let root = view
         root.subviews.forEach { $0.removeFromSuperview() }
         let packs = deck.packTopics
         topics = packs.map { $0.name }
@@ -554,7 +583,7 @@ final class SubjectsWindow: NSObject {
         doc.scroll(NSPoint(x: 0, y: doc.frame.height))
         countLabel.frame = NSRect(x: 20, y: 486, width: 340, height: 18)
         countLabel.font = .systemFont(ofSize: 12)
-        countLabel.textColor = .secondaryLabelColor
+        countLabel.textColor = Theme.ink2
         countLabel.stringValue = "국시 대비 기본 문항 — 켜 둔 문항 \(deck.packCount)개"
         root.addSubview(countLabel)
         for (i, (title, sel)) in [("모두 켜기", #selector(allOn)), ("모두 끄기", #selector(allOff))].enumerated() {
@@ -575,34 +604,16 @@ final class SubjectsWindow: NSObject {
     @objc private func allOff() { deck.setAllPacks(on: false); render() }
 }
 
-// ───────────────────────── 설정 창 ─────────────────────────
-// 메뉴 막대 아이콘과 같은 일을 하는 창. 앱을 처음 켰을 때와, 켜져 있는 앱을 다시 열었을 때 뜬다.
-final class SettingsWindow: NSObject {
+// ───────────────────────── 설정 화면 ─────────────────────────
+// 켜고 끄는 것들과 버전·업데이트·종료. (자주 쓰는 버튼은 홈 화면에 있다.)
+final class SettingsWindow: NSObject, HubPage {
     private unowned let app: AppController
-    private var window: NSWindow?
-    private let W: CGFloat = 440
-    init(app: AppController) {
-        self.app = app
-        super.init()
-        NotificationCenter.default.addObserver(forName: Updater.changed, object: nil, queue: .main) { [weak self] _ in
-            if self?.window?.isVisible == true { self?.refresh() }
-        }
-    }
+    private let view = NSView(frame: NSRect(x: 0, y: 0, width: 520, height: 400))
+    private let W: CGFloat = 520
+    init(app: AppController) { self.app = app }
 
-    func show() {
-        if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: 640), styleMask: [.titled, .closable],
-                             backing: .buffered, defer: false)
-            w.title = "Omogi"
-            w.isReleasedWhenClosed = false
-            Theme.dress(w)
-            w.center()
-            window = w
-        }
-        refresh()
-        NSApp.activate(ignoringOtherApps: true)
-        window?.makeKeyAndOrderFront(nil)
-    }
+    func pageView(_ id: PageID) -> NSView { return view }
+    func pageWillShow(_ id: PageID) { refresh() }
 
     private func label(_ text: String, _ frame: NSRect, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor = Theme.ink) -> NSTextField {
         let l = NSTextField(wrappingLabelWithString: text)
@@ -616,137 +627,58 @@ final class SettingsWindow: NSObject {
         let b = PxButton(title: title, target: target, action: action)
         b.frame = frame
         b.primary = primary
+        b.controlSize = .small
         return b
     }
 
     func refresh() {
-        guard let w = window, let root = w.contentView else { return }
+        let root = view
         let up = Updater.shared
-        let banner: Bool = { switch up.state { case .available, .downloading, .failed: return true; default: return false } }()
         let toggles = app.toggles
-        // 위에서부터 쌓아 내려가며 높이를 센다.
-        let H: CGFloat = 170 + (banner ? 62 : 0) + 30 + CGFloat(toggles.count) * 46 + 12 + 30 + 40 + 16 + 30 + 40 + 74 + 50
-        if abs(root.bounds.height - H) > 0.5 {
-            var f = w.frame
-            let dh = H - root.bounds.height
-            f.origin.y -= dh
-            f.size.height += dh
-            w.setFrame(f, display: true)
-        }
+        let H: CGFloat = 20 + 30 + CGFloat(toggles.count) * 46 + 8 + 56
+        root.setFrameSize(NSSize(width: W, height: H))
         root.subviews.forEach { $0.removeFromSuperview() }
+        var y = H - 20
 
-        // 머리: 동화책풍 언덕 그림 위에 이름, 언덕에 앉은 오모기
-        if let art = Theme.picture("header") {
-            let v = NSImageView(frame: NSRect(x: 0, y: H - 150, width: W, height: 150))
-            v.image = art
-            v.imageScaling = .scaleAxesIndependently
-            root.addSubview(v)
-        }
-        if let bird = app.pet.previewImage(wear: Wardrobe.shared.wornRows, scale: 2) {
-            let v = NSImageView(frame: NSRect(x: 30, y: H - 144, width: bird.size.width, height: bird.size.height))
-            v.image = bird
-            v.imageScaling = .scaleNone
-            root.addSubview(v)
-        }
-        let title = label("Omogi", NSRect(x: 26, y: H - 52, width: 220, height: 34), size: 26, weight: .heavy)
-        title.font = Theme.round(26, .heavy)
-        root.addSubview(title)
-        root.addSubview(label("화면에 사는 작은 뱁새", NSRect(x: 28, y: H - 72, width: 220, height: 18), size: 12, weight: .medium, color: Theme.ink2))
-        let studying = Study.shared.studying
-        var y = H - 158
-        root.addSubview(button(studying ? "공부 끝" : "공부 시작", app, #selector(AppController.toggleStudy),
-                               NSRect(x: W - 24 - 112, y: y - (banner ? 62 : 0) - 26, width: 112, height: 34), primary: !studying))
-
-        // 새 버전 알림
-        if banner {
-            let box = Theme.box(NSRect(x: 24, y: y - 52, width: W - 48, height: 48))
-            box.layer?.borderColor = Theme.accent.cgColor
-            box.layer?.backgroundColor = Theme.rgb(0xe9f6e6).cgColor
-            var text = "", action = ""
-            switch up.state {
-            case .available: text = "새 버전 \(up.release?.version ?? "")이 나왔어요" + ((up.release?.notes.isEmpty ?? true) ? "" : " — \(up.release!.notes)"); action = "업데이트"
-            case .downloading: text = "새 버전을 받는 중이에요… 끝나면 Omogi 가 다시 열립니다."
-            case .failed(let m): text = m; action = up.release == nil ? "다시 확인" : "다시 시도"
-            default: break
-            }
-            let l = label(text, NSRect(x: 12, y: 8, width: W - 48 - 24 - (action.isEmpty ? 0 : 104), height: 32), size: 12, weight: .medium)
-            l.maximumNumberOfLines = 2
-            box.addSubview(l)
-            if !action.isEmpty {
-                box.addSubview(button(action, self, #selector(updateTapped), NSRect(x: W - 48 - 104, y: 9, width: 94, height: 30), primary: true))
-            }
-            root.addSubview(box)
-            y -= 62
-        }
-
-        // 켜고 끄기
-        root.addSubview(Theme.stamp("켜고 끄기", x: 24, y: y - 18))
+        root.addSubview(Theme.stamp("켜고 끄기", x: 20, y: y - 18))
         y -= 30
         for t in toggles {
             let box = PxCheck(checkboxWithTitle: t.title, target: app, action: t.action)
-            box.frame = NSRect(x: 24, y: y - 22, width: W - 48, height: 22)
+            box.frame = NSRect(x: 20, y: y - 22, width: W - 40, height: 22)
             box.font = .systemFont(ofSize: 13, weight: .semibold)
             box.state = t.on ? .on : .off
             root.addSubview(box)
-            root.addSubview(label(t.note, NSRect(x: 49, y: y - 40, width: W - 73, height: 16), size: 11, color: Theme.ink2))
+            root.addSubview(label(t.note, NSRect(x: 45, y: y - 40, width: W - 65, height: 16), size: 11, color: Theme.ink2))
             y -= 46
         }
-        y -= 12
 
-        // 친구
-        let bw = (W - 48 - 24) / 4
-        root.addSubview(Theme.stamp("친구", x: 24, y: y - 18))
-        y -= 30
-        let unread = app.unreadLetters
-        for (i, (title, sel)) in [("편지 쓰기", #selector(AppController.openCompose)),
-                                  (unread > 0 ? "편지함 (\(unread))" : "편지함", #selector(AppController.openInbox)),
-                                  ("친구", #selector(AppController.openFriends)),
-                                  ("마을", #selector(AppController.openVillage))].enumerated() {
-            root.addSubview(button(title, app, sel, NSRect(x: 24 + CGFloat(i) * (bw + 8), y: y - 34, width: bw, height: 34)))
-        }
-        y -= 40 + 16
-
-        // 문제
-        root.addSubview(Theme.stamp("문제", x: 24, y: y - 18))
-        y -= 30
-        for (i, (title, sel)) in [("문제 풀기", #selector(AppController.solveNow)),
-                                  ("과목", #selector(AppController.openSubjects)),
-                                  ("기록", #selector(AppController.openStats)),
-                                  ("옷장 · \(Wardrobe.shared.minis)", #selector(AppController.openWardrobe))].enumerated() {
-            root.addSubview(button(title, app, sel, NSRect(x: 24 + CGFloat(i) * (bw + 8), y: y - 34, width: bw, height: 34)))
-        }
-        y -= 40
-
-        root.addSubview(label("이 창은 Omogi 앱을 다시 열면 언제든 뜹니다. 화면의 오모기를 오른쪽 클릭하거나, 화면 맨 위 메뉴 막대의 새 얼굴 아이콘을 눌러도 같은 메뉴가 나와요.",
-                              NSRect(x: 24, y: y - 62, width: W - 48, height: 48), size: 11, color: Theme.ink3))
-
-        // 바닥: 버전, 업데이트 확인, 종료
-        root.addSubview(Theme.line(x: 0, y: 50, width: W))
-        let ver = NSTextField(labelWithString: "v\(Updater.current)  ·  @hi20010205")
+        // 바닥: 버전, 업데이트, 진단 기록, 종료
+        root.addSubview(Theme.line(x: 0, y: 54, width: W))
+        var status = "v\(Updater.current)  ·  @hi20010205"
+        if case .failed(let m) = up.state { status = m }
+        let ver = NSTextField(labelWithString: status)
         ver.font = Theme.mono(11)
         ver.textColor = Theme.ink3
-        ver.frame = NSRect(x: 24, y: 17, width: 190, height: 16)
+        ver.lineBreakMode = .byTruncatingTail
+        ver.frame = NSRect(x: 20, y: 20, width: W - 40 - 3 * 104 - 8, height: 16)
         root.addSubview(ver)
-        let checkTitle: String = { switch up.state { case .checking: return "확인 중…"; case .upToDate: return "최신 버전"; default: return "업데이트 확인" } }()
-        let chk = button(checkTitle, self, #selector(checkTapped), NSRect(x: W - 24 - 96 - 8 - 104, y: 10, width: 104, height: 30))
-        chk.controlSize = .small
+        var checkTitle = "업데이트 확인"
+        switch up.state {
+        case .checking: checkTitle = "확인 중…"
+        case .upToDate: checkTitle = "최신 버전"
+        case .available: checkTitle = "업데이트"
+        case .downloading: checkTitle = "받는 중…"
+        default: break
+        }
+        let chk = button(checkTitle, self, #selector(checkTapped), NSRect(x: W - 20 - 96 - 8 - 96 - 8 - 104, y: 12, width: 104, height: 30), primary: up.state == .available)
         chk.isEnabled = up.state != .checking && up.state != .downloading
         root.addSubview(chk)
-        let quit = button("Omogi 종료", NSApp, #selector(NSApplication.terminate(_:)), NSRect(x: W - 24 - 96, y: 10, width: 96, height: 30))
-        quit.controlSize = .small
-        root.addSubview(quit)
+        root.addSubview(button("진단 기록", app, #selector(AppController.openLog), NSRect(x: W - 20 - 96 - 8 - 96, y: 12, width: 96, height: 30)))
+        root.addSubview(button("Omogi 종료", NSApp, #selector(NSApplication.terminate(_:)), NSRect(x: W - 20 - 96, y: 12, width: 96, height: 30)))
     }
 
-    @objc private func checkTapped() { Updater.shared.check() }
-    @objc private func updateTapped() {
+    @objc private func checkTapped() {
         if Updater.shared.state == .available { Updater.shared.install() } else { Updater.shared.check() }
-    }
-
-    // 동작 확인용: 창을 PNG 로 저장한다.
-    func snapshot(to url: URL) {
-        guard let v = window?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { return }
-        v.cacheDisplay(in: v.bounds, to: rep)
-        try? rep.representation(using: .png, properties: [:])?.write(to: url)
     }
 }
 

@@ -278,7 +278,7 @@ namespace Omogi
         {
             if (!letters.Online || server == null)
             {
-                Note = "친구를 맺으면 여기에 모여요. 설정 창의 \"친구…\"에서 시작하세요.";
+                Note = "친구를 맺으면 여기에 모여요. 위쪽 메뉴의 \"친구\"에서 시작하세요.";
                 if (done != null) done();
                 return;
             }
@@ -382,14 +382,13 @@ namespace Omogi
         public void DebugSet(List<Villager> list) { villagers = list ?? new List<Villager>(); }
     }
 
-    /// 마을 창
-    sealed class VillageForm : ThemedForm
+    /// 마을 화면
+    sealed class VillagePage : PagePanel
     {
         readonly Village village;
         readonly Pet pet;
         readonly WinTimer timer = new WinTimer { Interval = 30000 };
         string flash = "";
-        int shownRows = -1;
         const int W = 520, RowH = 62, YardH = 108;
         readonly YardControl yard;
         readonly WinTimer anim = new WinTimer { Interval = 100 };      // 마당의 새들 (창이 보일 때만 돈다)
@@ -398,17 +397,11 @@ namespace Omogi
         readonly List<KeyValuePair<Rectangle, string>> offTips = new List<KeyValuePair<Rectangle, string>>();
         string offTipShown;
 
-        public VillageForm(Village village, Pet pet)
+        public VillagePage(Village village, Pet pet)
         {
             this.village = village;
             this.pet = pet;
-            Text = "마을";
-            AutoScaleMode = AutoScaleMode.None;         // 좌표는 96dpi 기준으로 적고 Dpi.R() 로 맞춘다
-            FormBorderStyle = FormBorderStyle.FixedSingle;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            StartPosition = FormStartPosition.Manual;
-            try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
+            Text = "마을";                              // 좌표는 96dpi 기준으로 적고 Dpi.R() 로 맞춘다
             village.Changed += OnChanged;
             Study.Changed += OnChanged;
             Wardrobe.Changed += OnChanged;
@@ -417,13 +410,14 @@ namespace Omogi
             Controls.Add(yard);
             anim.Tick += (s, e) => { if (Visible) yard.Step(); else anim.Stop(); };
             Render();
-            Dpi.Center(this);
         }
 
+        // 다른 화면으로 가거나 창을 닫으면 마당의 새들과 소식 받아 오기를 멈춘다.
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
-            if (Visible && !IsDisposed) anim.Start(); else anim.Stop();
+            if (Visible && !IsDisposed) anim.Start();
+            else { anim.Stop(); timer.Stop(); }
         }
 
         void OnChanged() { if (!IsDisposed && Visible) Render(); }
@@ -444,16 +438,18 @@ namespace Omogi
             if (offTipShown != null) { offTipShown = null; tips.Hide(this); }
         }
 
-        /// 창을 띄우면서 내 상태를 올리고 친구 소식을 받아 온다.
-        public void Open()
+        /// 화면을 열면서 내 상태를 올리고 친구 소식을 받아 온다 (자체 점검에서는 네트워크를 쓰지 않는다).
+        public override void WillShow()
         {
             Render();
+            if (SelfTest.Running) return;
             village.Push(true);
             village.Refresh();
-            timer.Start();
-            Show();
-            if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
-            Activate();
+        }
+
+        public override void DidShow()
+        {
+            if (!SelfTest.Running) timer.Start();
         }
 
         // 한 줄 글자: 96dpi 기준 자리 (x, y) 에 놓고, 너비 w 를 넘으면 … 으로 줄인다. 높이는 글자에 맞춘다.
@@ -499,17 +495,8 @@ namespace Omogi
             int top = YardH + 20;                       // 마당 아래에서 시작한다
             int H = top + 150 + RowH * rows + 46;
             SuspendLayout();
-            Point scroll = AutoScrollPosition;          // 스크롤된 채로 다시 그리면 자리가 어긋난다
-            if (AutoScroll) AutoScrollPosition = Point.Empty;
-            if (rows != shownRows)
-            {
-                shownRows = rows;
-                scroll = Point.Empty;
-                AutoScroll = false;
-                AutoScrollMinSize = Size.Empty;
-                ClientSize = new Size(Dpi.S(W), Dpi.S(H));
-                Dpi.FitToScreen(this);
-            }
+            // 친구 수에 따라 화면 높이가 달라진다 (창이 따라오고, 화면보다 길면 창이 스크롤한다).
+            Size = new Size(Dpi.S(W), Dpi.S(H));
             tips.RemoveAll();
             offTips.Clear();
             offTipShown = null;
@@ -561,7 +548,7 @@ namespace Omogi
             int y = top + 150;
             if (village.Villagers.Count == 0)
             {
-                string msg = string.IsNullOrEmpty(village.Note) ? "아직 친구가 없어요. 설정 창의 \"친구…\"에서 친구를 맺으면 여기에 모여요." : village.Note;
+                string msg = string.IsNullOrEmpty(village.Note) ? "아직 친구가 없어요. 위쪽 메뉴의 \"친구\"에서 친구를 맺으면 여기에 모여요." : village.Note;
                 Controls.Add(Para(msg, 24, y + 12, W - 48, 9f, Theme.Ink2));
             }
             foreach (Villager villager in village.Villagers.Take(7))
@@ -629,32 +616,25 @@ namespace Omogi
             bool plain = string.IsNullOrEmpty(flash);
             Controls.Add(Para(plain ? "친구에게 보이는 것: 입은 옷, 오늘 맞힌 수(끌 수 있음), 공부 시간, 공부 중인지." : flash,
                 20, H - 38, W - 40, 8.25f, plain ? Theme.Ink3 : ink));
-            if (AutoScroll) AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
             ResumeLayout();
+            Invalidate();
         }
 
-        protected override void OnFormClosing(FormClosingEventArgs e)
+        protected override void Dispose(bool disposing)
         {
-            if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; timer.Stop(); Hide(); return; }
-            timer.Stop();
-            anim.Stop();
-            village.Changed -= OnChanged;
-            Study.Changed -= OnChanged;
-            Wardrobe.Changed -= OnChanged;
-            base.OnFormClosing(e);
+            if (disposing)
+            {
+                timer.Stop();
+                anim.Stop();
+                village.Changed -= OnChanged;
+                Study.Changed -= OnChanged;
+                Wardrobe.Changed -= OnChanged;
+            }
+            base.Dispose(disposing);
         }
 
         /// 동작 확인용: 서버 없이 친구 목록을 채워 넣는다.
         public void DebugFill(List<Villager> list) { village.DebugSet(list); Render(); }
-
-        public void Snapshot(string path)
-        {
-            using (var bmp = new Bitmap(Width, Height))
-            {
-                DrawToBitmap(bmp, new Rectangle(0, 0, Width, Height));
-                bmp.Save(path, System.Drawing.Imaging.ImageFormat.Png);
-            }
-        }
     }
 
     /// Play: 접속 중이라 뛰어다닌다. Read: 공부 중. Rest: 얼마 전에 다녀가 앉아 있다. Sleep: 한참 안 와서 잔다.

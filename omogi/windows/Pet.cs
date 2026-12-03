@@ -1565,7 +1565,7 @@ namespace Omogi
         }
         bool passing;
 
-        /// 트레이 아이콘·설정 창에 쓸 얼굴 그림 (정면 프레임에서 몸만 잘라 낸 것).
+        /// 트레이 아이콘에 쓸 얼굴 그림 (정면 프레임에서 몸만 잘라 낸 것).
         public Bitmap FaceImage(int height)
         {
             if ((int)F.Front >= bare.Count) return null;
