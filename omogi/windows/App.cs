@@ -700,6 +700,11 @@ namespace Omogi
                     Clear();
                     Compact = true;
                     size = Lay(true);
+                    if (size.Height > room)        // 그래도 넘치면(새 버전 알림이 떠 있을 때) 안내 문단을 뺀다
+                    {
+                        Clear();
+                        size = Lay(true, true);
+                    }
                 }
                 body.Bounds = new Rectangle(0, 0, size.Width, size.Height);
                 Dpi.SizeToContent(this, size);
@@ -716,7 +721,7 @@ namespace Omogi
         T Put<T>(T c, int x, int y) where T : Control { c.Location = new Point(x, y); body.Controls.Add(c); return c; }
 
         /// 컨트롤을 만들어 body 에 놓고, 내용 전체의 크기를 돌려준다. compact: 옆으로 넓고 낮은 배치.
-        Size Lay(bool compact)
+        Size Lay(bool compact, bool tight = false)
         {
             int pad = Dpi.S(24), gap = Dpi.S(8);
 
@@ -855,8 +860,11 @@ namespace Omogi
 
             Txt hint = Theme.Text("이 창은 Omogi 를 다시 실행하면 언제든 뜹니다. 화면의 오모기를 오른쪽 클릭하거나, 작업 표시줄 오른쪽(시계 옆, 안 보이면 ^ 안)의 새 얼굴 아이콘을 오른쪽 클릭해도 같은 메뉴가 나와요.",
                 8.25f, false, Theme.Ink3, inner);
-            Put(hint, pad, y);
-            y += hint.Height + Dpi.S(compact ? 8 : 12);
+            if (!tight)
+            {
+                Put(hint, pad, y);
+                y += hint.Height + Dpi.S(compact ? 8 : 12);
+            }
 
             // 바닥: 버전, 업데이트 확인, 종료
             body.Controls.Add(Theme.Line(0, y, W));
