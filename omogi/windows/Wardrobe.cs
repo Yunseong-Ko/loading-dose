@@ -370,7 +370,7 @@ namespace Omogi
                     if (locked)
                     {
                         int[] pr = Wardrobe.Progress != null ? Wardrobe.Progress() : new[] { 0, 0 };
-                        sub = "문제를 전부 풀면 받아요 · " + pr[0] + "/" + pr[1];
+                        sub = "전 문항 풀기 · " + pr[0] + "/" + pr[1];
                     }
                     else if (!have) sub += " · " + it.Price + "마리";
                     else if (wearing) sub += " · 입고 있어요";

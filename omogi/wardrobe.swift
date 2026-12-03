@@ -272,7 +272,7 @@ final class WardrobeWindow: NSObject, HubPage {
                 var sub = it.slot.rawValue
                 if locked {
                     let p = wd.progress?() ?? (0, 0)
-                    sub = "문제를 전부 풀면 받아요 · \(p.0)/\(p.1)"
+                    sub = "전 문항 풀기 · \(p.0)/\(p.1)"
                 } else if !have { sub += " · \(it.price)마리" } else if wd.isWorn(it.id) { sub += " · 입고 있어요" }
                 root.addSubview(label(sub, NSRect(x: x + 76, y: y + 7, width: colW - 76 - 80, height: 16), size: 11, color: can ? Theme.ink2 : Theme.ink3))
                 let b = PxButton(title: have ? (wd.isWorn(it.id) ? "벗기" : "입히기") : locked ? "잠김" : "사기", target: self, action: have ? #selector(wear(_:)) : #selector(buy(_:)))
