@@ -129,6 +129,51 @@ namespace Omogi
         public int ActiveCount { get { return Active().Count; } }
         public int PackCount { get { return builtin.Count(c => !PackOff.Contains(c.Topic)); } }
 
+        /// 과목별 기록: 문항 수, 한 번이라도 푼 문항 수, 맞힌 횟수, 틀린 횟수 (기본 제공 문항만, 파일에 나온 순서)
+        public sealed class TopicStat
+        {
+            public string Name;
+            public int Total, Seen, Right, Wrong;
+        }
+
+        public List<TopicStat> TopicStats
+        {
+            get
+            {
+                var order = new List<TopicStat>();
+                var by = new Dictionary<string, TopicStat>();
+                foreach (Card c in builtin)
+                {
+                    TopicStat t;
+                    if (!by.TryGetValue(c.Topic, out t))
+                    {
+                        t = new TopicStat { Name = c.Topic };
+                        by[c.Topic] = t;
+                        order.Add(t);
+                    }
+                    t.Total++;
+                    int[] st;
+                    if (stats.TryGetValue(c.Q, out st) && st.Length >= 2 && st[0] + st[1] > 0)
+                    {
+                        t.Seen++;
+                        t.Right += st[0];
+                        t.Wrong += st[1];
+                    }
+                }
+                return order;
+            }
+        }
+
+        /// 날짜별로 푼 수: "yyyy-MM-dd" → [맞힘, 틀림]. 이 기록은 이 기능이 생긴 뒤부터 쌓인다.
+        public Dictionary<string, int[]> DayLog = new Dictionary<string, int[]>();
+        public const int DayLogCap = 400;
+
+        /// 날짜별 기록이 DayLogCap 일을 넘으면 가장 오래된 날부터 버린다.
+        public static void TrimDayLog(Dictionary<string, int[]> log)
+        {
+            while (log.Count > DayLogCap) log.Remove(log.Keys.OrderBy(k => k, StringComparer.Ordinal).First());
+        }
+
         // 틀린 문제일수록 자주, 많이 맞힌 문제일수록 드물게 (Mac 판과 같은 가중치).
         public Card Pick()
         {
@@ -167,6 +212,11 @@ namespace Omogi
             RollDay();
             DayDone++;
             Streak = correct ? Streak + 1 : 0;
+            int[] today;
+            if (!DayLog.TryGetValue(day, out today) || today.Length < 2) today = new[] { 0, 0 };
+            today[correct ? 0 : 1]++;
+            DayLog[day] = today;
+            TrimDayLog(DayLog);
             SaveState();
         }
 
@@ -200,6 +250,21 @@ namespace Omogi
                         }
                     }
                 }
+                if (j.TryGetValue("dayLog", out o))
+                {
+                    var d = o as IDictionary<string, object>;
+                    if (d != null)
+                    {
+                        foreach (var kv in d)
+                        {
+                            var e = kv.Value as IEnumerable;
+                            if (e == null) continue;
+                            var n = new List<int>();
+                            foreach (object x in e) n.Add(Convert.ToInt32(x));
+                            if (n.Count == 2) DayLog[kv.Key] = new[] { n[0], n[1] };
+                        }
+                    }
+                }
             }
             catch (Exception e) { Log.Write("state.json 을 읽지 못함: " + e.Message); }
         }
@@ -215,6 +280,7 @@ namespace Omogi
                     { "dayDone", DayDone },
                     { "streak", Streak },
                     { "stats", stats },
+                    { "dayLog", DayLog },
                 };
                 File.WriteAllText(StateFile, Json.Write(j), Encoding.UTF8);
             }
@@ -282,6 +348,9 @@ namespace Omogi
     class QuizForm : Form
     {
         enum Mode { Pill, Ask, Graded }
+
+        public const double LastQuestionGrace = 90;   // 답변이 온 뒤에도 풀던 마지막 문제를 남겨 두는 시간
+        public const double LastAnswerLinger = 6;     // 마지막 문제에 답한 뒤 해설을 읽을 시간
 
         static readonly Color CardBG = Color.FromArgb(226, 223, 217);
         static readonly Color Ink = Color.FromArgb(28, 28, 30);
@@ -419,7 +488,7 @@ namespace Omogi
             mode = Mode.Graded;
             collapseAt = null;
             // 답변을 기다리는 중이면 곧 다음 문제로, 아니면 해설을 읽을 시간을 두고 접는다.
-            nextAt = DateTime.Now.AddSeconds(IsLoading() ? 4.0 : Standalone ? 12 : 2.5);
+            nextAt = DateTime.Now.AddSeconds(IsLoading() ? 4.0 : Standalone ? 12 : LastAnswerLinger);
             Relayout();
             if (OnAnswer != null) OnAnswer(correct);
             if (OnAnswerCard != null) OnAnswerCard(correct, card.Topic ?? "");
@@ -430,10 +499,32 @@ namespace Omogi
             if (!Visible) return;
             done = true;
             seconds = sec;
-            if (mode == Mode.Ask) collapseAt = DateTime.Now.AddSeconds(6);     // 풀던 문제는 마저 풀 수 있게 잠깐 남겨 둔다
+            // 풀던 문제는 답변이 왔다고 바로 닫지 않는다. 마지막 한 문제는 풀고 해설까지 읽을 수 있게 남겨 둔다.
+            if (mode == Mode.Ask) collapseAt = DateTime.Now.AddSeconds(LastQuestionGrace);
             else if (mode == Mode.Pill) hideAt = DateTime.Now.AddSeconds(2.5);
-            else nextAt = DateTime.Now.AddSeconds(2.5);
+            else nextAt = DateTime.Now.AddSeconds(LastAnswerLinger);
             Relayout();
+        }
+
+        /// 머리줄 글자
+        public string HeadText
+        {
+            get
+            {
+                if (Standalone) return title;
+                if (!done) return "답변 생성 중 · " + seconds + "초";
+                return "답변 도착 · " + seconds + "초" + (mode == Mode.Ask ? " — 이 문제까지 풀고 닫혀요" : "");
+            }
+        }
+
+        /// 자체 점검용: 카드가 저절로 접히거나 넘어갈 때까지 남은 시간(초). 정해진 것이 없으면 -1.
+        public double DebugCloseIn
+        {
+            get
+            {
+                DateTime? at = collapseAt ?? nextAt ?? hideAt;
+                return at == null ? -1 : (at.Value - DateTime.Now).TotalSeconds;
+            }
         }
 
         public void HideCard()
@@ -612,9 +703,9 @@ namespace Omogi
                     using (var pen = new Pen(Blue, Px(2.8f)) { StartCap = LineCap.Round, EndCap = LineCap.Round })
                         g.DrawArc(pen, icon, angle, 250);
                 }
-                string head = Standalone ? title : done ? "답변 도착 · " + seconds + "초" : "답변 생성 중 · " + seconds + "초";
-                Draw(g, head, F(14, FontStyle.Bold), !Standalone && done ? Green : Color.FromArgb(58, 58, 60),
-                     new RectangleF(pad + Px(28), 0, w - pad * 2 - Px(28), headH), StringAlignment.Near, StringAlignment.Center);
+                // 펼쳐진 카드에서는 오른쪽 위의 닫기(×) 자리를 비워 둔다.
+                Draw(g, HeadText, F(14, FontStyle.Bold), !Standalone && done ? Green : Color.FromArgb(58, 58, 60),
+                     new RectangleF(pad + Px(28), 0, w - pad * 2 - Px(28) - (mode == Mode.Pill ? 0 : Px(26)), headH), StringAlignment.Near, StringAlignment.Center);
             }
 
             if (mode == Mode.Pill)

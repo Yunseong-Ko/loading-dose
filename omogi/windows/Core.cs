@@ -16,7 +16,7 @@ namespace Omogi
 {
     static class AppInfo
     {
-        public const string Version = "0.3.0";
+        public const string Version = "0.4.0";
         public const string Credit = "제작자: @hi20010205";
     }
 
@@ -138,6 +138,8 @@ namespace Omogi
         public static bool QuizEnterOn { get { return Get("quizEnterOn", false); } set { Set("quizEnterOn", value); } }
         public static bool QuizBringOn { get { return Get("quizBringOn", false); } set { Set("quizBringOn", value); } }
         public static bool Welcomed { get { return Get("welcomed", false); } set { Set("welcomed", value); } }
+        /// 새 버전이 나왔는지 하루에 한 번 알아본다 (알리기만 하고, 알아서 깔지는 않는다).
+        public static bool UpdateAutoCheck { get { return Get("update.autoCheck", true); } set { Set("update.autoCheck", value); } }
     }
 
     static class Json

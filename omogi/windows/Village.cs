@@ -383,7 +383,7 @@ namespace Omogi
     }
 
     /// 마을 창
-    sealed class VillageForm : Form
+    sealed class VillageForm : ThemedForm
     {
         readonly Village village;
         readonly Pet pet;
@@ -403,13 +403,11 @@ namespace Omogi
             this.village = village;
             this.pet = pet;
             Text = "마을";
-            Font = new Font("Malgun Gothic", 9f);
             AutoScaleMode = AutoScaleMode.None;         // 좌표는 96dpi 기준으로 적고 Dpi.R() 로 맞춘다
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.White;
+            StartPosition = FormStartPosition.Manual;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
             village.Changed += OnChanged;
             Study.Changed += OnChanged;
@@ -419,6 +417,7 @@ namespace Omogi
             Controls.Add(yard);
             anim.Tick += (s, e) => { if (Visible) yard.Step(); else anim.Stop(); };
             Render();
+            Dpi.Center(this);
         }
 
         protected override void OnVisibleChanged(EventArgs e)
@@ -457,14 +456,25 @@ namespace Omogi
             Activate();
         }
 
-        static Label Text_(string text, Rectangle r, float size, FontStyle style, Color color)
+        // 한 줄 글자: 96dpi 기준 자리 (x, y) 에 놓고, 너비 w 를 넘으면 … 으로 줄인다. 높이는 글자에 맞춘다.
+        static Txt Text_(string text, int x, int y, int w, float size, bool bold, Color color)
         {
-            return new Label { Text = text, Bounds = r, Font = new Font("Malgun Gothic", size, style), ForeColor = color, BackColor = Color.Transparent, AutoEllipsis = true, UseMnemonic = false };
+            Txt t = Theme.Text(text, size, bold, color).Within(Dpi.S(w));
+            t.Location = new Point(Dpi.S(x), Dpi.S(y));
+            return t;
         }
 
-        PictureBox Picture(int[] rows, Rectangle r, int scale)
+        // 여러 줄 글자: 너비 w 에서 줄을 바꾼다.
+        static Txt Para(string text, int x, int y, int w, float size, Color color)
         {
-            return new PictureBox { Image = pet.PreviewImage(rows, Dpi.S(scale)), SizeMode = PictureBoxSizeMode.CenterImage, Bounds = r };
+            Txt t = Theme.Text(text, size, false, color, Dpi.S(w));
+            t.Location = new Point(Dpi.S(x), Dpi.S(y));
+            return t;
+        }
+
+        Pic Picture(int[] rows, Rectangle r, int scale)
+        {
+            return new Pic(pet.PreviewImage(rows, Dpi.S(scale)), r);
         }
 
         static string Line(Villager v)
@@ -507,11 +517,9 @@ namespace Omogi
             {
                 if (c == yard) continue;
                 Controls.Remove(c);
-                var p = c as PictureBox;
-                if (p != null && p.Image != null) p.Image.Dispose();
-                c.Dispose();
+                c.Dispose();                            // 그림(Pic)은 제 그림을 함께 치운다
             }
-            Color ink = Color.FromArgb(28, 28, 30);
+            Color ink = Theme.Ink;
 
             // 마당: 나와 친구들의 새가 모여 있다.
             yard.Bounds = Dpi.R(20, 12, W - 40, YardH);
@@ -529,49 +537,43 @@ namespace Omogi
 
             // 나
             Controls.Add(Picture(Wardrobe.WornRows, Dpi.R(20, top + 20, 144, 112), 4));
-            Controls.Add(Text_("나", Dpi.R(180, top + 26, 200, 26), 12.5f, FontStyle.Bold, ink));
+            Controls.Add(Text_("나", 180, top + 24, 200, 12.5f, true, ink));
             string mine = "오늘 " + Wardrobe.CorrectToday + "문제";
             if (Study.SecondsToday >= 60) mine += "  ·  공부 " + Study.Clock(Study.SecondsToday);
             if (Study.Studying) mine = "공부 중  ·  " + mine;
-            Controls.Add(Text_(mine, Dpi.R(181, top + 56, 260, 18), 9f, FontStyle.Regular, Color.Gray));
-            var study = new Button { Text = Study.Studying ? "공부 끝" : "공부 시작", Bounds = Dpi.R(178, top + 80, 110, 30), FlatStyle = FlatStyle.System };
+            Controls.Add(Text_(mine, 181, top + 54, W - 201, 9f, false, Theme.Ink2));
+            var study = new PillButton(Study.Studying ? "공부 끝" : "공부 시작") { Bounds = Dpi.R(178, top + 78, 110, 33), Primary = !Study.Studying };
             study.Click += (s, e) => { if (Study.Studying) Study.Stop(); else Study.Start(); };
             Controls.Add(study);
-            var share = new CheckBox
-            {
-                Text = "오늘 맞힌 수 보이기", Bounds = Dpi.R(298, top + 85, 146, 20), Font = new Font("Malgun Gothic", 8.25f),
-                ForeColor = ink, Checked = Village.ShareCorrect,
-            };
+            var share = new PillCheck("오늘 맞힌 수 보이기") { Font = Theme.Ui(8.25f), Checked = Village.ShareCorrect };
+            share.Fit(Math.Min(share.WidthNeed + Dpi.S(4), Dpi.S(W - 20 - 300)));
+            share.Location = new Point(Dpi.S(300), Dpi.S(top + 78) + Math.Max(0, (Dpi.S(30) - share.Height) / 2));
             share.CheckedChanged += (s, e) => { Village.ShareCorrect = share.Checked; village.Push(true); };
             Controls.Add(share);
-            var visits = new CheckBox
-            {
-                Text = "친구 새가 가끔 놀러 오기", Bounds = Dpi.R(181, top + 115, 220, 20), Font = new Font("Malgun Gothic", 8.25f),
-                ForeColor = ink, Checked = Village.PlayVisits,
-            };
+            var visits = new PillCheck("친구 새가 가끔 놀러 오기") { Font = Theme.Ui(8.25f), Checked = Village.PlayVisits };
+            visits.Fit(Math.Min(visits.WidthNeed + Dpi.S(4), Dpi.S(W - 20 - 180)));
+            visits.Location = new Point(Dpi.S(180), Dpi.S(top + 116));
             visits.CheckedChanged += (s, e) => { Village.PlayVisits = visits.Checked; };
             Controls.Add(visits);
-            Controls.Add(new Label { Bounds = Dpi.R(20, top + 146, W - 40, 1), BackColor = Color.FromArgb(225, 225, 225) });
+            Controls.Add(Theme.Line(Dpi.S(20), Dpi.S(top + 146), Dpi.S(W - 40)));
 
             // 친구들
             int y = top + 150;
             if (village.Villagers.Count == 0)
             {
                 string msg = string.IsNullOrEmpty(village.Note) ? "아직 친구가 없어요. 설정 창의 \"친구…\"에서 친구를 맺으면 여기에 모여요." : village.Note;
-                var l = Text_(msg, Dpi.R(24, y + 12, W - 48, 40), 9f, FontStyle.Regular, Color.Gray);
-                l.AutoEllipsis = false;
-                Controls.Add(l);
+                Controls.Add(Para(msg, 24, y + 12, W - 48, 9f, Theme.Ink2));
             }
             foreach (Villager villager in village.Villagers.Take(7))
             {
                 Villager v = villager;
                 Controls.Add(Picture(Wardrobe.RowsForNames(v.Wear), Dpi.R(20, y + 3, 72, 56), 2));
-                Controls.Add(Text_(string.IsNullOrEmpty(v.Handle) ? v.Name : v.Name + " (@" + v.Handle + ")", Dpi.R(100, y + 11, 240, 20), 9.75f, FontStyle.Bold, ink));
-                Controls.Add(Text_(Line(v), Dpi.R(100, y + 32, 240, 18), 8.25f, FontStyle.Regular, v.Studying ? Color.FromArgb(40, 160, 80) : Color.Gray));
+                Controls.Add(Text_(string.IsNullOrEmpty(v.Handle) ? v.Name : v.Name + " (@" + v.Handle + ")", 100, y + 11, 240, 9.75f, true, ink));
+                Controls.Add(Text_(Line(v), 100, y + 32, 240, 8.25f, false, v.Studying ? Theme.Good : Theme.Ink2));
                 bool around = Village.Around(v);
-                var go = new Button
+                var go = new PillButton("놀러 가기")
                 {
-                    Text = "놀러 가기", Bounds = Dpi.R(W - 172, y + 16, 88, 30), FlatStyle = FlatStyle.System,
+                    Bounds = Dpi.R(W - 172, y + 15, 88, 32),
                     Enabled = around && !pet.IsOut,       // 접속해 있는 친구에게만 간다
                 };
                 string tip = around ? "내 오모기가 " + v.Name + "의 화면에 가서 놀다 와요" : v.Name + "의 Omogi가 켜져 있을 때 갈 수 있어요";
@@ -602,7 +604,7 @@ namespace Omogi
                     });
                 };
                 Controls.Add(go);
-                var poke = new Button { Text = "콕", Bounds = Dpi.R(W - 84, y + 16, 64, 30), FlatStyle = FlatStyle.System };
+                var poke = new PillButton("콕") { Bounds = Dpi.R(W - 84, y + 15, 64, 32) };
                 poke.Click += (s, e) =>
                 {
                     poke.Enabled = false;
@@ -625,10 +627,8 @@ namespace Omogi
                 y += RowH;
             }
             bool plain = string.IsNullOrEmpty(flash);
-            var foot = Text_(plain ? "친구에게 보이는 것: 입은 옷, 오늘 맞힌 수(끌 수 있음), 공부 시간, 공부 중인지." : flash,
-                Dpi.R(20, H - 38, W - 40, 32), 8.25f, FontStyle.Regular, plain ? Color.DarkGray : ink);
-            foot.AutoEllipsis = false;
-            Controls.Add(foot);
+            Controls.Add(Para(plain ? "친구에게 보이는 것: 입은 옷, 오늘 맞힌 수(끌 수 있음), 공부 시간, 공부 중인지." : flash,
+                20, H - 38, W - 40, 8.25f, plain ? Theme.Ink3 : ink));
             if (AutoScroll) AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
             ResumeLayout();
         }
@@ -692,7 +692,7 @@ namespace Omogi
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             SetStyle(ControlStyles.Selectable, false);
             TabStop = false;
-            BackColor = Color.White;
+            BackColor = Theme.Bg;
         }
 
         /// 새 목록을 바꾼다. 이미 있던 새는 자리를 그대로 두고, 옷이 같으면 그림도 그대로 쓴다.
@@ -765,7 +765,7 @@ namespace Omogi
             Graphics g = e.Graphics;
             float k = Dpi.K;
             int w = Width, h = Height;
-            g.Clear(BackColor);
+            Theme.PaintBehind(g, this);
             using (GraphicsPath box = Rounded(new RectangleF(0, 0, w, h), 10 * k))
             using (var sky = new SolidBrush(Color.FromArgb(222, 240, 250)))
             using (var grass = new SolidBrush(Color.FromArgb(168, 214, 143)))
@@ -787,7 +787,7 @@ namespace Omogi
 
             double now = Now;
             int scale = Dpi.S(2);                       // 스프라이트 1픽셀 = 화면 몇 픽셀
-            using (var ink = new SolidBrush(Color.FromArgb(217, 26, 26, 26)))
+            using (var ink = new SolidBrush(Color.FromArgb(230, Theme.Ink)))
             using (var format = new StringFormat(StringFormatFlags.NoWrap) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center, Trimming = StringTrimming.EllipsisCharacter })
             using (var attr = new System.Drawing.Imaging.ImageAttributes())
             {

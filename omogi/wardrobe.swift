@@ -20,14 +20,20 @@ final class Wardrobe {
     static let medalGoal = 100                // 한 과목에서 이만큼 맞히면 메달
     static let changed = Notification.Name("OmogiWardrobeChanged")
 
+    // 값은 싼 것부터. 하루에 많아야 60마리라 전부 모으려면 두 달쯤 걸린다. row 는 wear.png 의 줄 번호라 순서와 상관없다.
     static let items: [WearItem] = [
-        WearItem(id: "scarf", row: 0, name: "빨간 목도리", slot: .neck, price: 30, note: ""),
-        WearItem(id: "straw", row: 1, name: "밀짚모자", slot: .head, price: 40, note: ""),
-        WearItem(id: "glasses", row: 2, name: "동그란 안경", slot: .face, price: 40, note: ""),
-        WearItem(id: "scrubcap", row: 3, name: "수술모", slot: .head, price: 60, note: ""),
-        WearItem(id: "steth", row: 4, name: "청진기", slot: .neck, price: 80, note: ""),
-        WearItem(id: "gradcap", row: 5, name: "학사모", slot: .head, price: 120, note: ""),
-        WearItem(id: "crown", row: 6, name: "왕관", slot: .head, price: 250, note: ""),
+        WearItem(id: "scarf", row: 0, name: "빨간 목도리", slot: .neck, price: 50, note: ""),
+        WearItem(id: "straw", row: 1, name: "밀짚모자", slot: .head, price: 80, note: ""),
+        WearItem(id: "glasses", row: 2, name: "동그란 안경", slot: .face, price: 100, note: ""),
+        WearItem(id: "mask", row: 33, name: "수술 마스크", slot: .face, price: 120, note: ""),
+        WearItem(id: "scrubcap", row: 3, name: "수술모", slot: .head, price: 150, note: ""),
+        WearItem(id: "bowtie", row: 34, name: "나비넥타이", slot: .neck, price: 180, note: ""),
+        WearItem(id: "steth", row: 4, name: "청진기", slot: .neck, price: 250, note: ""),
+        WearItem(id: "phones", row: 35, name: "헤드폰", slot: .head, price: 300, note: ""),
+        WearItem(id: "shades", row: 36, name: "선글라스", slot: .face, price: 400, note: ""),
+        WearItem(id: "gradcap", row: 5, name: "학사모", slot: .head, price: 500, note: ""),
+        WearItem(id: "santa", row: 37, name: "산타 모자", slot: .head, price: 600, note: ""),
+        WearItem(id: "crown", row: 6, name: "왕관", slot: .head, price: 1000, note: ""),
     ]
     /// 과목별 배지: 그 과목에서 medalGoal 문제를 맞히면 받는다. 순서는 packs/kmle.txt 의 과목 순서이고 wear.png 의 8번째 줄부터다.
     static let topics = ["해부학", "생화학", "생리학", "병리학", "약리학", "순환기", "호흡기", "소화기", "신장", "내분비", "혈액", "종양", "감염",
@@ -180,7 +186,8 @@ final class Wardrobe {
 final class WardrobeWindow: NSObject {
     private let pet: Pet
     private var window: NSWindow?
-    private let W: CGFloat = 440, rowH: CGFloat = 46, cellH: CGFloat = 40
+    private let W: CGFloat = 600, rowH: CGFloat = 50, cellH: CGFloat = 40
+    private var itemRows: Int { return (Wardrobe.items.count + 1) / 2 }       // 옷은 두 줄로 늘어놓는다
 
     init(pet: Pet) {
         self.pet = pet
@@ -192,11 +199,12 @@ final class WardrobeWindow: NSObject {
 
     func show() {
         if window == nil {
-            let h = 150 + rowH * CGFloat(Wardrobe.items.count) + 34 + cellH * 5 + 40
+            let h = 150 + 26 + rowH * CGFloat(itemRows) + 40 + cellH * 5 + 40
             let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: h), styleMask: [.titled, .closable],
                              backing: .buffered, defer: false)
             w.title = "옷장"
             w.isReleasedWhenClosed = false
+            Theme.dress(w)
             w.center()
             window = w
         }
@@ -242,34 +250,37 @@ final class WardrobeWindow: NSObject {
         line.boxType = .separator
         root.addSubview(line)
 
-        // 물건 목록
-        var y = H - 150 - rowH
-        for it in Wardrobe.items {
+        // 물건 목록 (두 줄)
+        root.addSubview(Theme.stamp("옷", x: 20, y: H - 150 - 20))
+        let have = Wardrobe.items.filter { wd.owns($0.id) }.count
+        root.addSubview(label("\(have) / \(Wardrobe.items.count)개 모음", NSRect(x: 52, y: H - 150 - 20, width: 200, height: 16), size: 11, color: Theme.ink2))
+        let colW = (W - 40 - 16) / 2
+        let listTop = H - 150 - 26
+        for (i, it) in Wardrobe.items.enumerated() {
+            let x = 20 + CGFloat(i % 2) * (colW + 16), y = listTop - CGFloat(i / 2 + 1) * rowH
             let have = wd.owns(it.id)
-            root.addSubview(picture(have ? wd.rowsTrying(it.id) : [it.row], NSRect(x: 20, y: y - 3, width: 72, height: 50), scale: 2))
-            root.addSubview(label(it.name, NSRect(x: 100, y: y + 22, width: 190, height: 18), size: 13, weight: .medium))
+            root.addSubview(picture(have ? wd.rowsTrying(it.id) : [it.row], NSRect(x: x, y: y - 3, width: 72, height: 50), scale: 2))
+            root.addSubview(label(it.name, NSRect(x: x + 76, y: y + 24, width: colW - 76 - 80, height: 18), size: 13, weight: .medium))
             var sub = it.slot.rawValue
-            if !have { sub += "  ·  꼬마 뱁새 \(it.price)마리" } else if wd.isWorn(it.id) { sub += "  ·  입고 있어요" }
-            root.addSubview(label(sub, NSRect(x: 100, y: y + 5, width: 200, height: 16), size: 11, color: .secondaryLabelColor))
-            let b = NSButton(title: have ? (wd.isWorn(it.id) ? "벗기" : "입히기") : "사기", target: self, action: have ? #selector(wear(_:)) : #selector(buy(_:)))
-            b.frame = NSRect(x: W - 116, y: y + 8, width: 96, height: 30)
-            b.bezelStyle = .rounded
+            if !have { sub += " · \(it.price)마리" } else if wd.isWorn(it.id) { sub += " · 입고 있어요" }
+            root.addSubview(label(sub, NSRect(x: x + 76, y: y + 7, width: colW - 76 - 80, height: 16), size: 11, color: have || wd.minis >= it.price ? Theme.ink2 : Theme.ink3))
+            let b = PxButton(title: have ? (wd.isWorn(it.id) ? "벗기" : "입히기") : "사기", target: self, action: have ? #selector(wear(_:)) : #selector(buy(_:)))
+            b.frame = NSRect(x: x + colW - 76, y: y + 9, width: 76, height: 30)
             b.identifier = NSUserInterfaceItemIdentifier(it.id)
             b.isEnabled = have || wd.minis >= it.price
+            b.primary = !have && wd.minis >= it.price
             root.addSubview(b)
-            y -= rowH
         }
+        let y = listTop - CGFloat(itemRows + 1) * rowH
 
         // 과목 배지: 한 과목에서 100문제를 맞히면 받는다. 받은 것은 누르면 달고, 다시 누르면 뗀다.
-        let line2 = NSBox(frame: NSRect(x: 20, y: y + rowH - 6, width: W - 40, height: 1))
-        line2.boxType = .separator
-        root.addSubview(line2)
-        root.addSubview(label("과목 배지 — 한 과목에서 \(Wardrobe.medalGoal)문제를 맞히면 받아요 (목에 답니다)", NSRect(x: 20, y: y + rowH - 30, width: W - 40, height: 16), size: 11, color: .secondaryLabelColor))
-        let top = y + rowH - 34 - cellH
+        root.addSubview(Theme.stamp("과목 배지", x: 20, y: y + rowH - 32))
+        root.addSubview(label("한 과목에서 \(Wardrobe.medalGoal)문제를 맞히면 받아요 (목에 답니다)", NSRect(x: 84, y: y + rowH - 32, width: W - 110, height: 16), size: 11, color: Theme.ink2))
+        let top = y + rowH - 38 - cellH
         let cw = (W - 40) / 5
         for (i, it) in Wardrobe.badges.enumerated() {
             let have = wd.owns(it.id), n = wd.topicCorrect[it.note] ?? 0
-            let b = NSButton(title: "", target: self, action: #selector(wear(_:)))
+            let b = PxButton(title: "", target: self, action: #selector(wear(_:)))
             b.frame = NSRect(x: 20 + CGFloat(i % 5) * cw, y: top - CGFloat(i / 5) * cellH, width: cw - 4, height: cellH - 4)
             b.bezelStyle = .regularSquare
             b.isBordered = have

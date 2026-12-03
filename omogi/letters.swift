@@ -441,7 +441,7 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
     private let friendPicker = NSPopUpButton(frame: .zero, pullsDown: false)
     private let editor = NSTextView(frame: .zero)
     private let counter = NSTextField(labelWithString: "")
-    private let sendButton = NSButton(title: "오모기에게 맡기기", target: nil, action: nil)
+    private let sendButton = PxButton(title: "오모기에게 맡기기", target: nil, action: nil)
     private let tabs = NSSegmentedControl(labels: ["받은 편지", "보낸 편지"], trackingMode: .selectOne, target: nil, action: nil)
     private let list = NSTextView(frame: .zero)
     private let nameField = NSTextField(string: "")
@@ -472,6 +472,7 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
                          backing: .buffered, defer: false)
         w.title = title
         w.isReleasedWhenClosed = false
+        Theme.dress(w)
         w.delegate = self
         w.center()
         return w
@@ -489,6 +490,16 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
         alert.runModal()
     }
 
+    /// 동작 확인용: 세 창을 띄워 PNG 로 저장한다.
+    func snapshotAll(to dir: URL) {
+        showCompose(); showInbox(); showFriends()
+        for (name, w) in [("compose", compose), ("inbox", inbox), ("friends", friendsWindow)] {
+            guard let v = w?.contentView, let rep = v.bitmapImageRepForCachingDisplay(in: v.bounds) else { continue }
+            v.cacheDisplay(in: v.bounds, to: rep)
+            try? rep.representation(using: .png, properties: [:])?.write(to: dir.appendingPathComponent("letters-\(name).png"))
+        }
+    }
+
     // ── 편지 쓰기 ──
     func showCompose() {
         if compose == nil {
@@ -498,7 +509,7 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
             toLabel.frame = NSRect(x: 20, y: 262, width: 60, height: 18)
             friendPicker.frame = NSRect(x: 84, y: 256, width: 176, height: 28)
             // 친구가 없으면 받는 사람에 연습 상대만 보인다. 여기서 바로 친구를 맺으러 갈 수 있게 한다.
-            let add = NSButton(title: "친구 추가…", target: self, action: #selector(addFriendTapped))
+            let add = PxButton(title: "친구 추가…", target: self, action: #selector(addFriendTapped))
             add.frame = NSRect(x: 264, y: 254, width: 100, height: 30)
             add.bezelStyle = .rounded
             root.addSubview(add)
@@ -520,7 +531,7 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
             hint.font = .systemFont(ofSize: 11)
             hint.textColor = .secondaryLabelColor
             sendButton.frame = NSRect(x: 214, y: 20, width: 150, height: 32)
-            sendButton.bezelStyle = .rounded
+            sendButton.primary = true
             sendButton.keyEquivalent = "\r"
             sendButton.keyEquivalentModifierMask = [.command]
             sendButton.target = self
@@ -634,7 +645,7 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
 
     // ── 친구 ──
     func showFriends() {
-        if friendsWindow == nil { friendsWindow = makeWindow("친구", NSSize(width: 400, height: 460)) }
+        if friendsWindow == nil { friendsWindow = makeWindow("친구", NSSize(width: 400, height: 490)) }
         friendsNote = ""
         renderFriends()
         front(friendsWindow!)
@@ -651,7 +662,7 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
     }
 
     private func button(_ title: String, _ frame: NSRect, _ action: Selector, tag: Int = 0) -> NSButton {
-        let b = NSButton(title: title, target: self, action: action)
+        let b = PxButton(title: title, target: self, action: action)
         b.frame = frame
         b.bezelStyle = .rounded
         b.controlSize = .small
@@ -671,7 +682,7 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
         // 친구가 많으면 창을 그만큼 키운다 (네 명까지는 기본 높이).
         rowFriends = box.profile == nil ? [] : Array(box.serverFriends.sorted {
             ($0.incoming ? 0 : $0.status == "accepted" ? 1 : 2) < ($1.incoming ? 0 : $1.status == "accepted" ? 1 : 2) }.prefix(12))
-        var y: CGFloat = 460 + CGFloat(max(0, rowFriends.count - 4)) * 44
+        var y: CGFloat = 490 + CGFloat(max(0, rowFriends.count - 4)) * 44
         if let w = friendsWindow, w.contentView?.frame.height != y {
             let top = w.frame.maxY
             w.setContentSize(NSSize(width: W, height: y))
@@ -701,6 +712,7 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
             let go = button("시작하기", NSRect(x: 252, y: 138, width: 100, height: 30), #selector(startTapped))
             go.controlSize = .regular
             go.font = .systemFont(ofSize: 13)
+            (go as? PxButton)?.primary = true
             root.addSubview(go)
             if !friendsNote.isEmpty { root.addSubview(label(friendsNote, NSRect(x: 24, y: 96, width: W - 48, height: 36), size: 12, color: .systemRed)) }
             return
@@ -724,7 +736,8 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
         root.addSubview(button(me.handle == nil ? "아이디 정하기" : "아이디 바꾸기", NSRect(x: 252, y: y - 24, width: 100, height: 26), #selector(handleTapped)))
         y -= 38
 
-        root.addSubview(label("친구의 아이디나 코드를 받았다면", NSRect(x: 24, y: y - 20, width: 240, height: 18), size: 12, color: .secondaryLabelColor))
+        root.addSubview(Theme.stamp("친구 추가", x: 24, y: y - 20))
+        root.addSubview(label("친구의 아이디나 코드를 받았다면", NSRect(x: 88, y: y - 21, width: 240, height: 18), size: 11, color: .secondaryLabelColor))
         codeField.frame = NSRect(x: 24, y: y - 50, width: 220, height: 24)
         codeField.placeholderString = "아이디 또는 8자 코드"
         codeField.font = .monospacedSystemFont(ofSize: 13, weight: .regular)
@@ -736,10 +749,11 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
             y -= 24
         }
 
-        let line = NSBox(frame: NSRect(x: 24, y: y - 8, width: W - 48, height: 1))
-        line.boxType = .separator
-        root.addSubview(line)
+        root.addSubview(Theme.line(x: 24, y: y - 8, width: W - 48))
         y -= 16
+        let accepted = rowFriends.filter { $0.status == "accepted" && !$0.incoming }.count
+        root.addSubview(Theme.stamp("친구 \(accepted)명", x: 24, y: y - 22))
+        y -= 26
 
         if rowFriends.isEmpty {
             root.addSubview(label("아직 친구가 없어요. 위의 코드를 친구에게 보내거나, 친구의 코드를 입력해 보세요.",
@@ -750,7 +764,9 @@ final class LetterWindows: NSObject, NSTextViewDelegate, NSWindowDelegate {
             root.addSubview(label(f.label, NSRect(x: 24, y: y - 24, width: 176, height: 18), weight: .medium))
             root.addSubview(label(state, NSRect(x: 24, y: y - 40, width: 170, height: 15), size: 11, color: .secondaryLabelColor))
             if f.incoming {
-                root.addSubview(button("수락", NSRect(x: 204, y: y - 36, width: 52, height: 24), #selector(acceptTapped(_:)), tag: i))
+                let ok = button("수락", NSRect(x: 204, y: y - 36, width: 52, height: 24), #selector(acceptTapped(_:)), tag: i)
+                (ok as? PxButton)?.primary = true
+                root.addSubview(ok)
                 root.addSubview(button("거절", NSRect(x: 260, y: y - 36, width: 52, height: 24), #selector(declineTapped(_:)), tag: i))
                 root.addSubview(button("차단", NSRect(x: 316, y: y - 36, width: 52, height: 24), #selector(blockTapped(_:)), tag: i))
             } else {

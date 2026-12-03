@@ -288,6 +288,7 @@ final class VillageWindow: NSObject {
                              backing: .buffered, defer: false)
             w.title = "마을"
             w.isReleasedWhenClosed = false
+            Theme.dress(w)
             w.center()
             window = w
             let t = Timer(timeInterval: 30, repeats: true) { [weak self] _ in
@@ -370,16 +371,16 @@ final class VillageWindow: NSObject {
         if st.secondsToday >= 60 { mine += "  ·  공부 \(Study.clock(st.secondsToday))" }
         if st.studying { mine = "공부 중  ·  " + mine }
         root.addSubview(label(mine, NSRect(x: 180, y: top - 72, width: 260, height: 16), size: 12, color: .secondaryLabelColor))
-        let b = NSButton(title: st.studying ? "공부 끝" : "공부 시작", target: self, action: #selector(toggleStudy))
+        let b = PxButton(title: st.studying ? "공부 끝" : "공부 시작", target: self, action: #selector(toggleStudy))
         b.frame = NSRect(x: 176, y: top - 110, width: 110, height: 30)
         b.bezelStyle = .rounded
         root.addSubview(b)
-        let share = NSButton(checkboxWithTitle: "오늘 맞힌 수 보이기", target: self, action: #selector(toggleShare(_:)))
+        let share = PxCheck(checkboxWithTitle: "오늘 맞힌 수 보이기", target: self, action: #selector(toggleShare(_:)))
         share.frame = NSRect(x: 296, y: top - 104, width: 150, height: 18)
         share.font = .systemFont(ofSize: 11)
         share.state = Village.shareCorrect ? .on : .off
         root.addSubview(share)
-        let visits = NSButton(checkboxWithTitle: "친구 새가 가끔 놀러 오기", target: self, action: #selector(toggleVisits(_:)))
+        let visits = PxCheck(checkboxWithTitle: "친구 새가 가끔 놀러 오기", target: self, action: #selector(toggleVisits(_:)))
         visits.frame = NSRect(x: 178, y: top - 134, width: 200, height: 18)
         visits.font = .systemFont(ofSize: 11)
         visits.state = Village.playVisits ? .on : .off
@@ -402,14 +403,14 @@ final class VillageWindow: NSObject {
             root.addSubview(picture(wd.rows(forNames: v.wear), NSRect(x: 20, y: y, width: 72, height: 56), scale: 2))
             root.addSubview(label(v.handle.map { "\(v.name) (@\($0))" } ?? v.name, NSRect(x: 100, y: y + 32, width: 240, height: 18), size: 13, weight: .medium))
             root.addSubview(label(line(v), NSRect(x: 100, y: y + 13, width: 240, height: 16), size: 11, color: v.studying ? .systemGreen : .secondaryLabelColor))
-            let g = NSButton(title: "놀러 가기", target: self, action: #selector(goPlay(_:)))
+            let g = PxButton(title: "놀러 가기", target: self, action: #selector(goPlay(_:)))
             g.frame = NSRect(x: W - 172, y: y + 14, width: 88, height: 30)
             g.bezelStyle = .rounded
             g.identifier = NSUserInterfaceItemIdentifier(v.id)
             g.isEnabled = Village.around(v) && !pet.isOut       // 접속해 있는 친구에게만 간다
             g.toolTip = Village.around(v) ? "내 오모기가 \(v.name)의 화면에 가서 놀다 와요" : "\(v.name)의 Omogi가 켜져 있을 때 갈 수 있어요"
             root.addSubview(g)
-            let p = NSButton(title: "콕", target: self, action: #selector(poke(_:)))
+            let p = PxButton(title: "콕", target: self, action: #selector(poke(_:)))
             p.frame = NSRect(x: W - 84, y: y + 14, width: 64, height: 30)
             p.bezelStyle = .rounded
             p.identifier = NSUserInterfaceItemIdentifier(v.id)

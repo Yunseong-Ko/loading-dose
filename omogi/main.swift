@@ -127,6 +127,18 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             NSApp.terminate(nil)
             return
         }
+        // 동작 확인용: 받은 zip 을 확인하고 이 앱과 바꾸는 과정을 시험한다 (다시 열지는 않는다).
+        //   --update-selftest <zip> [틀린해시]   결과는 표준 출력으로.
+        if let i = args.firstIndex(of: "--update-selftest"), i + 1 < args.count {
+            guard let data = try? Data(contentsOf: URL(fileURLWithPath: args[i + 1])) else { print("zip 없음"); NSApp.terminate(nil); return }
+            let sha = i + 2 < args.count ? args[i + 2] : SHA256.hash(data: data).map { String(format: "%02x", $0) }.joined()
+            switch Updater.unpack(data, sha256: sha) {
+            case .failure(let e): print("거절:", e.message)
+            case .success(let got): print("확인 통과 → 바꾸기:", Updater.swap(dest: Bundle.main.bundleURL, fresh: got.fresh, work: got.work, reopen: false))
+            }
+            NSApp.terminate(nil)
+            return
+        }
         // 동작 확인용: 편지 서버에 로그인해서 함수 하나를 불러 본다 (등록은 하지 않는다).
         if args.contains("--server-selftest") {
             guard let server = Server.shared else { print("server.json 없음"); NSApp.terminate(nil); return }
@@ -162,9 +174,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("살 수 없으면 거절", !wd.buy("straw") && !wd.owned.contains("straw"))
             let got = wd.earn(100)
             check("하루 상한 \(Wardrobe.dailyCap) (이번에 \(got), 오늘 \(wd.earnedToday))", wd.earnedToday == Wardrobe.dailyCap && wd.earn(1) == 0)
-            wd.debugGrant(300)
+            wd.debugGrant(1000)
             let before = wd.minis
-            check("밀짚모자 사기", wd.buy("straw") && wd.minis == before - 40 && !wd.buy("straw"))
+            check("밀짚모자 사기", wd.buy("straw") && wd.minis == before - 80 && !wd.buy("straw"))
             wd.toggleWear("straw")
             check("산 것만 입힘", { wd.toggleWear("crown"); return wd.wornRows == [1] }())
             _ = wd.buy("gradcap"); wd.toggleWear("gradcap")
@@ -175,7 +187,10 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             for _ in 0..<100 { wd.answered(correct: true, topic: "약리학", selfGraded: false, popped: true) }
             check("약리학 100문제 → 약리학 배지만 받음", wd.owns("badge4") && !wd.owns("badge0"))
             check("오늘 맞힌 수 \(wd.correctToday)", wd.correctToday == 109)
-            check("옷 그림 줄 수: 옷 8 + 배지 25 = \(pet.wearCount)", pet.wearCount == 8 + Wardrobe.badges.count)
+            check("옷 그림 줄 수: 옷 8 + 배지 25 + 새 옷 5 = \(pet.wearCount)", pet.wearCount == 8 + Wardrobe.badges.count + 5)
+            check("새 옷도 줄 번호가 있음", wd.rows(forNames: "mask,bowtie,phones,shades,santa") == [33, 34, 35, 36, 37])
+            check("버전 견주기", Updater.isNewer("0.10.0", than: "0.9.9") && !Updater.isNewer("0.4.0", than: "0.4.0") && !Updater.isNewer("0.3.9", than: "0.4"))
+            check("업데이트 안내 파일: 엉뚱한 주소는 버림", Updater.parse(Data("{\"mac\":{\"version\":\"9\",\"url\":\"https://example.com/a.zip\",\"sha256\":\"\(String(repeating: "a", count: 64))\"}}".utf8)) == nil && Updater.parse(Data("{\"mac\":{\"version\":\"9\",\"url\":\"https://github.com/Yunseong-Ko/loading-dose/releases/download/x/Omogi-Mac.zip\",\"sha256\":\"\(String(repeating: "a", count: 64))\"}}".utf8))?.version == "9")
             pet.setWear(wd.wornRows)
             check("펫이 옷을 입음 \(pet.worn)", pet.worn == [0, 2, 5])
             check("서버에 올릴 옷 이름 \(wd.wornNames)", wd.wornNames == "scarf,glasses,gradcap" && wd.rows(forNames: "scarf,xx,badge4,crown") == [0, 12, 6])
@@ -199,9 +214,14 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("놀러 가면 화면을 떠남", pet.goPlay(seconds: 50, back: "다녀왔어요") && pet.isOut && !pet.goPlay(seconds: 50, back: ""))
             pet.snapshotPoses(to: dir.appendingPathComponent("wardrobe-poses.png"))
             wardrobeWindow.show()
+            statsWindow.show()
+            settingsWindow.show()
             DispatchQueue.main.asyncAfter(deadline: .now() + 0.8) {
                 self.wardrobeWindow.snapshot(to: dir.appendingPathComponent("wardrobe-window.png"))
                 self.villageWindow.snapshot(to: dir.appendingPathComponent("village-window.png"))
+                self.statsWindow.snapshot(to: dir.appendingPathComponent("stats-window.png"))
+                self.letterWindows.snapshotAll(to: dir)
+                self.settingsWindow.snapshot(to: dir.appendingPathComponent("settings-window.png"))
                 wd.toggleWear("gradcap")
                 check("벗기", wd.wornRows == [0, 2])
                 try? out.joined(separator: "\n").write(to: dir.appendingPathComponent("wardrobe-result.txt"), atomically: true, encoding: .utf8)
@@ -238,6 +258,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
         }
         letters.start()
         quiz.start()
+        Updater.shared.start()
         // 동작 확인용: 실행한 뒤 문제 하나를 바로 펼치고, 정답을 고른다.
         if args.contains("--quiz-test") {
             DispatchQueue.main.asyncAfter(deadline: .now() + 2) { self.quiz.solveOne() }
@@ -251,11 +272,16 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 }
             }
         }
-        Log.write("──── 실행 v0.4.0 trusted=\(AXIsProcessTrusted()) focus=\(FocusGuard.enabled) calendar=\(CalendarWatch.enabled) server=\(Server.shared != nil)")
+        Log.write("──── 실행 v\(Updater.current) trusted=\(AXIsProcessTrusted()) focus=\(FocusGuard.enabled) calendar=\(CalendarWatch.enabled) server=\(Server.shared != nil)")
         pet.setOverFullScreen(FocusGuard.enabled)
         pet.start()
         focus.start()
         calendarWatch.start()
+    }
+
+    // 공부 중에 끄면 그때까지의 공부 시간을 적어 두고 끝낸다.
+    func applicationWillTerminate(_ notification: Notification) {
+        if Study.shared.studying { Study.shared.stop() }
     }
 
     // 실행 중에 앱 아이콘을 다시 열면(Finder·Launchpad·Spotlight) 설정 창을 보여 준다.
@@ -268,6 +294,8 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     @objc func openSettingsWindow() { settingsWindow.show() }
     private lazy var wardrobeWindow = WardrobeWindow(pet: pet)
     @objc func openWardrobe() { wardrobeWindow.show() }
+    private lazy var statsWindow = StatsWindow(deck: quiz.deck)
+    @objc func openStats() { statsWindow.show() }
     private lazy var village = Village(letters: letters, pet: pet)
     private lazy var villageWindow = VillageWindow(village: village, pet: pet)
     @objc func openVillage() { villageWindow.show() }
@@ -495,6 +523,7 @@ final class SubjectsWindow: NSObject {
                              backing: .buffered, defer: false)
             w.title = "O/X 과목 고르기"
             w.isReleasedWhenClosed = false
+            Theme.dress(w)
             w.center()
             window = w
         }
@@ -511,7 +540,7 @@ final class SubjectsWindow: NSObject {
         let rowH: CGFloat = 24
         let doc = NSView(frame: NSRect(x: 0, y: 0, width: 360, height: CGFloat(packs.count) * rowH + 12))
         for (i, t) in packs.enumerated() {
-            let box = NSButton(checkboxWithTitle: "\(t.name)  (\(t.count))", target: self, action: #selector(toggle(_:)))
+            let box = PxCheck(checkboxWithTitle: "\(t.name)  (\(t.count))", target: self, action: #selector(toggle(_:)))
             box.frame = NSRect(x: 20, y: doc.frame.height - 6 - CGFloat(i + 1) * rowH, width: 320, height: 20)
             box.tag = i
             box.state = deck.packOff.contains(t.name) ? .off : .on
@@ -529,7 +558,7 @@ final class SubjectsWindow: NSObject {
         countLabel.stringValue = "국시 대비 기본 문항 — 켜 둔 문항 \(deck.packCount)개"
         root.addSubview(countLabel)
         for (i, (title, sel)) in [("모두 켜기", #selector(allOn)), ("모두 끄기", #selector(allOff))].enumerated() {
-            let b = NSButton(title: title, target: self, action: sel)
+            let b = PxButton(title: title, target: self, action: sel)
             b.frame = NSRect(x: 16 + CGFloat(i) * 104, y: 14, width: 100, height: 28)
             b.bezelStyle = .rounded
             b.controlSize = .small
@@ -551,14 +580,22 @@ final class SubjectsWindow: NSObject {
 final class SettingsWindow: NSObject {
     private unowned let app: AppController
     private var window: NSWindow?
-    init(app: AppController) { self.app = app }
+    private let W: CGFloat = 440
+    init(app: AppController) {
+        self.app = app
+        super.init()
+        NotificationCenter.default.addObserver(forName: Updater.changed, object: nil, queue: .main) { [weak self] _ in
+            if self?.window?.isVisible == true { self?.refresh() }
+        }
+    }
 
     func show() {
         if window == nil {
-            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: 420, height: 610), styleMask: [.titled, .closable],
+            let w = NSWindow(contentRect: NSRect(x: 0, y: 0, width: W, height: 640), styleMask: [.titled, .closable],
                              backing: .buffered, defer: false)
             w.title = "Omogi"
             w.isReleasedWhenClosed = false
+            Theme.dress(w)
             w.center()
             window = w
         }
@@ -567,7 +604,7 @@ final class SettingsWindow: NSObject {
         window?.makeKeyAndOrderFront(nil)
     }
 
-    private func label(_ text: String, _ frame: NSRect, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor = .labelColor) -> NSTextField {
+    private func label(_ text: String, _ frame: NSRect, size: CGFloat, weight: NSFont.Weight = .regular, color: NSColor = Theme.ink) -> NSTextField {
         let l = NSTextField(wrappingLabelWithString: text)
         l.frame = frame
         l.font = .systemFont(ofSize: size, weight: weight)
@@ -575,60 +612,134 @@ final class SettingsWindow: NSObject {
         return l
     }
 
+    private func button(_ title: String, _ target: AnyObject?, _ action: Selector, _ frame: NSRect, primary: Bool = false) -> PxButton {
+        let b = PxButton(title: title, target: target, action: action)
+        b.frame = frame
+        b.primary = primary
+        return b
+    }
+
     func refresh() {
-        guard let root = window?.contentView else { return }
+        guard let w = window, let root = w.contentView else { return }
+        let up = Updater.shared
+        let banner: Bool = { switch up.state { case .available, .downloading, .failed: return true; default: return false } }()
+        let toggles = app.toggles
+        // 위에서부터 쌓아 내려가며 높이를 센다.
+        let H: CGFloat = 170 + (banner ? 62 : 0) + 30 + CGFloat(toggles.count) * 46 + 12 + 30 + 40 + 16 + 30 + 40 + 74 + 50
+        if abs(root.bounds.height - H) > 0.5 {
+            var f = w.frame
+            let dh = H - root.bounds.height
+            f.origin.y -= dh
+            f.size.height += dh
+            w.setFrame(f, display: true)
+        }
         root.subviews.forEach { $0.removeFromSuperview() }
-        if let face = app.pet.faceImage(height: 46) {
-            let v = NSImageView(frame: NSRect(x: 24, y: 544, width: 40, height: 46))
-            v.image = face
+
+        // 머리: 동화책풍 언덕 그림 위에 이름, 언덕에 앉은 오모기
+        if let art = Theme.picture("header") {
+            let v = NSImageView(frame: NSRect(x: 0, y: H - 150, width: W, height: 150))
+            v.image = art
+            v.imageScaling = .scaleAxesIndependently
+            root.addSubview(v)
+        }
+        if let bird = app.pet.previewImage(wear: Wardrobe.shared.wornRows, scale: 2) {
+            let v = NSImageView(frame: NSRect(x: 30, y: H - 144, width: bird.size.width, height: bird.size.height))
+            v.image = bird
             v.imageScaling = .scaleNone
             root.addSubview(v)
         }
-        root.addSubview(label("Omogi", NSRect(x: 76, y: 564, width: 300, height: 24), size: 18, weight: .semibold))
-        root.addSubview(label("화면에 사는 작은 뱁새", NSRect(x: 76, y: 544, width: 300, height: 18), size: 12, color: .secondaryLabelColor))
+        let title = label("Omogi", NSRect(x: 26, y: H - 52, width: 220, height: 34), size: 26, weight: .heavy)
+        title.font = Theme.round(26, .heavy)
+        root.addSubview(title)
+        root.addSubview(label("화면에 사는 작은 뱁새", NSRect(x: 28, y: H - 72, width: 220, height: 18), size: 12, weight: .medium, color: Theme.ink2))
+        let studying = Study.shared.studying
+        var y = H - 158
+        root.addSubview(button(studying ? "공부 끝" : "공부 시작", app, #selector(AppController.toggleStudy),
+                               NSRect(x: W - 24 - 112, y: y - (banner ? 62 : 0) - 26, width: 112, height: 34), primary: !studying))
 
-        var y: CGFloat = 512
-        for t in app.toggles {
-            let box = NSButton(checkboxWithTitle: t.title, target: app, action: t.action)
-            box.frame = NSRect(x: 24, y: y, width: 360, height: 20)
-            box.font = .systemFont(ofSize: 13, weight: .medium)
+        // 새 버전 알림
+        if banner {
+            let box = Theme.box(NSRect(x: 24, y: y - 52, width: W - 48, height: 48))
+            box.layer?.borderColor = Theme.accent.cgColor
+            box.layer?.backgroundColor = Theme.rgb(0xe9f6e6).cgColor
+            var text = "", action = ""
+            switch up.state {
+            case .available: text = "새 버전 \(up.release?.version ?? "")이 나왔어요" + ((up.release?.notes.isEmpty ?? true) ? "" : " — \(up.release!.notes)"); action = "업데이트"
+            case .downloading: text = "새 버전을 받는 중이에요… 끝나면 Omogi 가 다시 열립니다."
+            case .failed(let m): text = m; action = up.release == nil ? "다시 확인" : "다시 시도"
+            default: break
+            }
+            let l = label(text, NSRect(x: 12, y: 8, width: W - 48 - 24 - (action.isEmpty ? 0 : 104), height: 32), size: 12, weight: .medium)
+            l.maximumNumberOfLines = 2
+            box.addSubview(l)
+            if !action.isEmpty {
+                box.addSubview(button(action, self, #selector(updateTapped), NSRect(x: W - 48 - 104, y: 9, width: 94, height: 30), primary: true))
+            }
+            root.addSubview(box)
+            y -= 62
+        }
+
+        // 켜고 끄기
+        root.addSubview(Theme.stamp("켜고 끄기", x: 24, y: y - 18))
+        y -= 30
+        for t in toggles {
+            let box = PxCheck(checkboxWithTitle: t.title, target: app, action: t.action)
+            box.frame = NSRect(x: 24, y: y - 22, width: W - 48, height: 22)
+            box.font = .systemFont(ofSize: 13, weight: .semibold)
             box.state = t.on ? .on : .off
             root.addSubview(box)
-            root.addSubview(label(t.note, NSRect(x: 44, y: y - 20, width: 350, height: 16), size: 11, color: .secondaryLabelColor))
-            y -= 52
+            root.addSubview(label(t.note, NSRect(x: 49, y: y - 40, width: W - 73, height: 16), size: 11, color: Theme.ink2))
+            y -= 46
         }
+        y -= 12
 
-        let line = NSBox(frame: NSRect(x: 24, y: y + 22, width: 372, height: 1))
-        line.boxType = .separator
-        root.addSubview(line)
+        // 친구
+        let bw = (W - 48 - 24) / 4
+        root.addSubview(Theme.stamp("친구", x: 24, y: y - 18))
+        y -= 30
         let unread = app.unreadLetters
-        let buttons: [(String, Selector)] = [("편지 쓰기…", #selector(AppController.openCompose)),
-                                             (unread > 0 ? "편지함 (\(unread))…" : "편지함…", #selector(AppController.openInbox)),
-                                             ("친구…", #selector(AppController.openFriends)),
-                                             ("마을…", #selector(AppController.openVillage))]
-        for (i, (title, sel)) in buttons.enumerated() {
-            let b = NSButton(title: title, target: app, action: sel)
-            b.frame = NSRect(x: 20 + CGFloat(i) * 96, y: y - 22, width: 92, height: 32)
-            b.bezelStyle = .rounded
-            root.addSubview(b)
+        for (i, (title, sel)) in [("편지 쓰기", #selector(AppController.openCompose)),
+                                  (unread > 0 ? "편지함 (\(unread))" : "편지함", #selector(AppController.openInbox)),
+                                  ("친구", #selector(AppController.openFriends)),
+                                  ("마을", #selector(AppController.openVillage))].enumerated() {
+            root.addSubview(button(title, app, sel, NSRect(x: 24 + CGFloat(i) * (bw + 8), y: y - 34, width: bw, height: 34)))
         }
+        y -= 40 + 16
+
+        // 문제
+        root.addSubview(Theme.stamp("문제", x: 24, y: y - 18))
+        y -= 30
         for (i, (title, sel)) in [("문제 풀기", #selector(AppController.solveNow)),
-                                  ("과목…", #selector(AppController.openSubjects)),
-                                  ("옷장 (\(Wardrobe.shared.minis))…", #selector(AppController.openWardrobe)),
-                                  (Study.shared.studying ? "공부 끝" : "공부 시작", #selector(AppController.toggleStudy))].enumerated() {
-            let b = NSButton(title: title, target: app, action: sel)
-            b.frame = NSRect(x: 20 + CGFloat(i) * 96, y: y - 58, width: 92, height: 32)
-            b.bezelStyle = .rounded
-            root.addSubview(b)
+                                  ("과목", #selector(AppController.openSubjects)),
+                                  ("기록", #selector(AppController.openStats)),
+                                  ("옷장 · \(Wardrobe.shared.minis)", #selector(AppController.openWardrobe))].enumerated() {
+            root.addSubview(button(title, app, sel, NSRect(x: 24 + CGFloat(i) * (bw + 8), y: y - 34, width: bw, height: 34)))
         }
-        root.addSubview(label("이 창은 Omogi 앱을 다시 열면 언제든 뜹니다. 화면의 오모기를 오른쪽 클릭하거나, 화면 맨 위 메뉴 막대의 새 얼굴 아이콘을 눌러도 같은 메뉴가 나와요. (아이콘이 많으면 새 얼굴이 가려져 안 보일 수 있어요.)",
-                              NSRect(x: 24, y: 52, width: 372, height: 62), size: 11, color: .secondaryLabelColor))
-        root.addSubview(label("제작자: @hi20010205  ·  v0.4.0", NSRect(x: 24, y: 20, width: 250, height: 16), size: 11, color: .tertiaryLabelColor))
-        let quit = NSButton(title: "Omogi 종료", target: NSApp, action: #selector(NSApplication.terminate(_:)))
-        quit.frame = NSRect(x: 290, y: 14, width: 110, height: 28)
-        quit.bezelStyle = .rounded
+        y -= 40
+
+        root.addSubview(label("이 창은 Omogi 앱을 다시 열면 언제든 뜹니다. 화면의 오모기를 오른쪽 클릭하거나, 화면 맨 위 메뉴 막대의 새 얼굴 아이콘을 눌러도 같은 메뉴가 나와요.",
+                              NSRect(x: 24, y: y - 62, width: W - 48, height: 48), size: 11, color: Theme.ink3))
+
+        // 바닥: 버전, 업데이트 확인, 종료
+        root.addSubview(Theme.line(x: 0, y: 50, width: W))
+        let ver = NSTextField(labelWithString: "v\(Updater.current)  ·  @hi20010205")
+        ver.font = Theme.mono(11)
+        ver.textColor = Theme.ink3
+        ver.frame = NSRect(x: 24, y: 17, width: 190, height: 16)
+        root.addSubview(ver)
+        let checkTitle: String = { switch up.state { case .checking: return "확인 중…"; case .upToDate: return "최신 버전"; default: return "업데이트 확인" } }()
+        let chk = button(checkTitle, self, #selector(checkTapped), NSRect(x: W - 24 - 96 - 8 - 104, y: 10, width: 104, height: 30))
+        chk.controlSize = .small
+        chk.isEnabled = up.state != .checking && up.state != .downloading
+        root.addSubview(chk)
+        let quit = button("Omogi 종료", NSApp, #selector(NSApplication.terminate(_:)), NSRect(x: W - 24 - 96, y: 10, width: 96, height: 30))
         quit.controlSize = .small
         root.addSubview(quit)
+    }
+
+    @objc private func checkTapped() { Updater.shared.check() }
+    @objc private func updateTapped() {
+        if Updater.shared.state == .available { Updater.shared.install() } else { Updater.shared.check() }
     }
 
     // 동작 확인용: 창을 PNG 로 저장한다.

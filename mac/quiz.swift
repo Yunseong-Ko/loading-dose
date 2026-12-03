@@ -19,6 +19,8 @@ var pendingTimeout: TimeInterval = 6               // Enter 뒤 생성이 시작
 var endGrace: TimeInterval = 1.5                   // 중지 버튼이 사라진 뒤 이만큼 지나면 끝
 let hardCap: TimeInterval = 600
 let autoNextDelay: TimeInterval = 4
+let lastQuestionGrace: TimeInterval = 90   // 답변이 온 뒤에도 풀던 마지막 문제를 남겨 두는 시간
+let lastAnswerLinger: TimeInterval = 6     // 마지막 문제에 답한 뒤 해설을 읽을 시간
 
 struct Card {
     let q: String
@@ -165,6 +167,25 @@ final class Deck {
 
     var ownCount: Int { return own.count }                                            // 켜 둔 내 덱의 문항 수
     var packCount: Int { return builtin.filter { !packOff.contains($0.topic) }.count }   // 켜 둔 기본 제공 문항 수
+    /// 과목별 기록: 문항 수, 한 번이라도 푼 문항 수, 맞힌 횟수, 틀린 횟수 (기본 제공 문항만, 파일에 나온 순서)
+    struct TopicStat { let name: String; let total: Int; let seen: Int; let right: Int; let wrong: Int }
+    var topicStats: [TopicStat] {
+        var order: [String] = []
+        var acc: [String: [Int]] = [:]
+        for c in builtin {
+            if acc[c.topic] == nil { order.append(c.topic); acc[c.topic] = [0, 0, 0, 0] }
+            acc[c.topic]![0] += 1
+            if let s = stats[c.statKey], s.count >= 2, s[0] + s[1] > 0 {
+                acc[c.topic]![1] += 1
+                acc[c.topic]![2] += s[0]
+                acc[c.topic]![3] += s[1]
+            }
+        }
+        return order.map { TopicStat(name: $0, total: acc[$0]![0], seen: acc[$0]![1], right: acc[$0]![2], wrong: acc[$0]![3]) }
+    }
+    /// 날짜별로 푼 수: "yyyy-MM-dd" → [맞힘, 틀림]. 이 기록은 이 기능이 생긴 뒤부터 쌓인다.
+    private(set) var dayLog: [String: [Int]] = [:]
+
     private var day = ""        // 오늘 날짜 (yyyy-MM-dd)
     private var dayDone = 0     // 오늘 푼 문제 수
     private var streak = 0      // 연속 정답
@@ -192,6 +213,7 @@ final class Deck {
         let d = UserDefaults.standard
         stats = (d.dictionary(forKey: "stats") as? [String: [Int]]) ?? [:]
         day = d.string(forKey: "day") ?? ""
+        dayLog = (d.dictionary(forKey: "dayLog") as? [String: [Int]]) ?? [:]
         dayDone = d.integer(forKey: "dayDone")
         streak = d.integer(forKey: "streak")
         scope = Set(d.stringArray(forKey: "scope") ?? [])
@@ -296,7 +318,12 @@ final class Deck {
         rollDay()
         dayDone += 1
         streak = correct ? streak + 1 : 0
+        var today = dayLog[day] ?? [0, 0]
+        today[correct ? 0 : 1] += 1
+        dayLog[day] = today
+        if dayLog.count > 400, let oldest = dayLog.keys.min() { dayLog[oldest] = nil }
         let d = UserDefaults.standard
+        d.set(dayLog, forKey: "dayLog")
         d.set(stats, forKey: "stats")
         d.set(day, forKey: "day")
         d.set(dayDone, forKey: "dayDone")
@@ -931,8 +958,13 @@ final class QuizUI: NSObject {
         titleLabel.stringValue = "답변 도착 · \(seconds)초"
         titleLabel.textColor = okText
         spinner.setDone()
-        if isOpen { scheduleCollapse(answered ? 2 : 6) }   // 풀던 문제는 마저 풀 수 있게 잠깐 남겨 둔다
-        else { collapse() }
+        // 풀던 문제는 답변이 왔다고 바로 닫지 않는다. 마지막 한 문제는 풀고 해설까지 읽을 수 있게 남겨 둔다.
+        if !isOpen { collapse() }
+        else if answered { scheduleCollapse(lastAnswerLinger) }
+        else {
+            titleLabel.stringValue = "답변 도착 · \(seconds)초 — 이 문제까지 풀고 닫혀요"
+            scheduleCollapse(lastQuestionGrace)
+        }
     }
 
     private func scheduleCollapse(_ after: TimeInterval) {
@@ -1012,7 +1044,7 @@ final class QuizUI: NSObject {
                 s.renderCard()
             }
         } else {
-            scheduleCollapse(standalone ? 12 : (isCloze ? 1.5 : 2.5))
+            scheduleCollapse(standalone ? 12 : (isCloze ? 2.5 : lastAnswerLinger))
         }
     }
 

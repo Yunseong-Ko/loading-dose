@@ -1010,7 +1010,7 @@ namespace Omogi
 
     // ───────────────────── 창 ─────────────────────
     /// 세 창의 공통 부분: 크기가 고정된 창, 닫으면 숨기기만 한다. 좌표는 96dpi 기준으로 적고 S()/R() 로 화면 배율에 맞춘다.
-    class LetterForm : Form
+    class LetterForm : ThemedForm
     {
         protected readonly float K;
         readonly Dictionary<string, Font> fonts = new Dictionary<string, Font>();
@@ -1022,13 +1022,13 @@ namespace Omogi
             catch { }
             K = dpi / 96f;
             Text = title;
-            Font = Face(9f);
             AutoScaleMode = AutoScaleMode.Dpi;          // 기준 크기를 주지 않으므로 자동 배율은 일어나지 않는다. 배율은 S() 로 직접 맞춘다.
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen;
+            StartPosition = FormStartPosition.Manual;
             ShowInTaskbar = true;
             ClientSize = new Size(S(width), S(height));
+            Dpi.Center(this);
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); }
             catch { }
         }
@@ -1048,13 +1048,14 @@ namespace Omogi
             return f;
         }
 
-        protected Label MakeLabel(string text, Rectangle frame, float size = 9f, bool bold = false, Color? color = null)
+        /// 글자를 frame 의 왼쪽 위에 놓는다. 너비는 frame 의 너비이고 높이는 글자에 맞춘다 (줄이 늘어도 잘리지 않는다).
+        /// oneLine: 줄을 바꾸지 않고, 넘치면 … 으로 줄인다 (이름처럼 길이를 모르는 글자).
+        protected Txt MakeLabel(string text, Rectangle frame, float size = 9f, bool bold = false, Color? color = null, bool oneLine = false)
         {
-            return new Label
-            {
-                Text = text, Bounds = frame, Font = Face(size, bold), ForeColor = color ?? SystemColors.ControlText,
-                UseMnemonic = false, AutoSize = false, BackColor = Color.Transparent,
-            };
+            Txt t = Theme.Text(text, size, bold, color ?? Theme.Ink, oneLine ? 0 : frame.Width);
+            if (oneLine) t.Within(frame.Width);
+            t.Location = frame.Location;
+            return t;
         }
 
         protected override void OnFormClosing(FormClosingEventArgs e)
@@ -1111,7 +1112,7 @@ namespace Omogi
                 {
                     Hide();
                     snapping = false;
-                    CenterToScreen();
+                    Dpi.Center(this);
                 }
             }
         }
@@ -1160,8 +1161,8 @@ namespace Omogi
         readonly LetterBox box;
         readonly ComboBox friendPicker = new ComboBox();
         readonly TextBox editor = new TextBox();
-        readonly Label counter;
-        readonly Button sendButton = new Button();
+        readonly Txt counter;
+        readonly PillButton sendButton = new PillButton();
         List<Friend> composeFriends = new List<Friend>();
         bool sending;
         /// "친구 추가…" 를 눌렀을 때
@@ -1174,21 +1175,26 @@ namespace Omogi
             Controls.Add(MakeLabel("받는 사람", R(20, 22, 62, 18)));
             friendPicker.DropDownStyle = ComboBoxStyle.DropDownList;
             friendPicker.Bounds = R(84, 18, 176, 24);
+            friendPicker.FlatStyle = FlatStyle.Flat;
+            friendPicker.Font = Face(9f);
+            Theme.Tint(friendPicker);
             // 친구가 없으면 받는 사람에 연습 상대만 보인다. 여기서 바로 친구를 맺으러 갈 수 있게 한다.
-            var add = new Button { Text = "친구 추가…", Bounds = R(264, 16, 100, 28), UseMnemonic = false };
+            var add = new PillButton("친구 추가…") { Bounds = R(264, 15, 100, 31), Small = true };
             add.Click += (s, e) => { if (AddFriend != null) AddFriend(); };
             editor.Multiline = true;
             editor.AcceptsReturn = true;
             editor.ScrollBars = ScrollBars.Vertical;
             editor.Font = Face(10.5f);
+            editor.BorderStyle = BorderStyle.FixedSingle;
+            Theme.Tint(editor);
             editor.Bounds = R(20, 54, 340, 150);
             editor.TextChanged += (s, e) => UpdateCounter();
-            counter = MakeLabel("", R(20, 210, 340, 18), 9f, false, SystemColors.GrayText);
-            counter.TextAlign = ContentAlignment.MiddleRight;
-            var hint = MakeLabel("30분에서 3시간 사이에 도착해요. 가끔은 오모기가 길을 잃기도 해요.", R(20, 236, 190, 52), 8.25f, false, SystemColors.GrayText);
+            counter = MakeLabel("0 / " + LetterRules.MaxChars, R(20, 210, 340, 18), 9f, false, Theme.Ink2);
+            counter.Align = HorizontalAlignment.Right;
+            var hint = MakeLabel("30분에서 3시간 사이에 도착해요. 가끔은 오모기가 길을 잃기도 해요.", R(20, 236, 190, 52), 8.25f, false, Theme.Ink2);
             sendButton.Text = "오모기에게 맡기기";
-            sendButton.UseMnemonic = false;
-            sendButton.Bounds = R(214, 248, 150, 32);
+            sendButton.Primary = true;
+            sendButton.Bounds = R(214, 246, 150, 35);
             sendButton.Click += (s, e) => SendTapped();
             Controls.AddRange(new Control[] { friendPicker, add, editor, counter, hint, sendButton });
             KeyPreview = true;
@@ -1244,7 +1250,8 @@ namespace Omogi
         {
             int n = LetterRules.Count(LetterRules.Clean(editor.Text));
             counter.Text = n + " / " + LetterRules.MaxChars;
-            counter.ForeColor = n > LetterRules.MaxChars ? Color.Firebrick : SystemColors.GrayText;
+            counter.ForeColor = n > LetterRules.MaxChars ? Theme.Bad : Theme.Ink2;
+            counter.Invalidate();
             sendButton.Enabled = !sending && n > 0 && n <= LetterRules.MaxChars;
         }
 
@@ -1275,7 +1282,8 @@ namespace Omogi
     {
         const int MaxShown = 300;      // 화면에 그리는 편지 수 (파일에는 모두 남아 있다)
         readonly LetterBox box;
-        readonly RadioButton tabInbox = new RadioButton(), tabSent = new RadioButton();
+        readonly PillButton tabInbox = new PillButton("받은 편지"), tabSent = new PillButton("보낸 편지");
+        bool showSent;
         readonly Panel list = new Panel();
         static readonly CultureInfo korean = CultureInfo.GetCultureInfo("ko-KR");
 
@@ -1283,28 +1291,33 @@ namespace Omogi
         {
             this.box = box;
             SuspendLayout();
-            SetUpTab(tabInbox, "받은 편지", 110);
-            SetUpTab(tabSent, "보낸 편지", 210);
-            tabInbox.Checked = true;
-            list.Bounds = R(0, 46, 420, 434);
+            SetUpTab(tabInbox, false, 106);
+            SetUpTab(tabSent, true, 214);
+            list.Bounds = R(0, 50, 420, 430);
             list.AutoScroll = true;
-            list.BackColor = SystemColors.Window;
+            list.BackColor = Theme.Panel;
             Controls.AddRange(new Control[] { tabInbox, tabSent, list });
             ResumeLayout(false);
             RenderList();
         }
 
-        void SetUpTab(RadioButton b, string text, int x)
+        // 고른 쪽이 초록이다.
+        void SetUpTab(PillButton b, bool sent, int x)
         {
-            b.Appearance = Appearance.Button;
-            b.Text = text;
-            b.UseMnemonic = false;
-            b.TextAlign = ContentAlignment.MiddleCenter;
-            b.Bounds = R(x, 10, 100, 27);
-            b.CheckedChanged += (s, e) => { if (b.Checked) RenderList(); };
+            b.Bounds = R(x, 9, 100, 32);
+            b.Primary = showSent == sent;
+            b.Click += (s, e) => SelectTab(sent);
         }
 
-        public void SelectInboxTab() { tabInbox.Checked = true; }
+        void SelectTab(bool sent)
+        {
+            showSent = sent;
+            tabInbox.Primary = !sent;
+            tabSent.Primary = sent;
+            RenderList();
+        }
+
+        public void SelectInboxTab() { if (showSent) SelectTab(false); }
 
         string Stamp(DateTime utc)
         {
@@ -1322,17 +1335,17 @@ namespace Omogi
             int width = S(420) - SystemInformation.VerticalScrollBarWidth - S(32), y = S(14);
             Action<string, string, string> add = (title, mark, text) =>
             {
-                var head = new Label { Text = title, Font = Face(9f, true), ForeColor = SystemColors.GrayText, AutoSize = true, UseMnemonic = false, Location = new Point(S(16), y) };
+                var head = new Label { Text = title, Font = Face(9f, true), ForeColor = Theme.Ink2, AutoSize = true, UseMnemonic = false, Location = new Point(S(16), y) };
                 list.Controls.Add(head);
                 Size hs = head.GetPreferredSize(Size.Empty);
                 if (mark != null)
-                    list.Controls.Add(new Label { Text = mark, Font = Face(9f, true), ForeColor = Color.Firebrick, AutoSize = true, UseMnemonic = false, Location = new Point(S(16) + hs.Width + S(8), y) });
+                    list.Controls.Add(new Label { Text = mark, Font = Face(9f, true), ForeColor = Theme.Bad, AutoSize = true, UseMnemonic = false, Location = new Point(S(16) + hs.Width + S(8), y) });
                 y += hs.Height + S(3);
                 if (!string.IsNullOrEmpty(text))
                 {
                     var body = new Label
                     {
-                        Text = text.Replace("\r\n", "\n"), Font = Face(10.5f), ForeColor = SystemColors.WindowText, AutoSize = true, UseMnemonic = false,
+                        Text = text.Replace("\r\n", "\n"), Font = Face(10.5f), ForeColor = Theme.Ink, AutoSize = true, UseMnemonic = false,
                         MaximumSize = new Size(width, 0), Location = new Point(S(16), y),
                     };
                     var menu = new ContextMenuStrip();
@@ -1345,7 +1358,7 @@ namespace Omogi
                 y += S(18);
             };
 
-            if (tabInbox.Checked)
+            if (!showSent)
             {
                 foreach (var l in box.Inbox.Take(MaxShown)) add(l.FromName + " · " + Stamp(l.At), l.Read ? null : "새 편지", l.Body);
                 if (box.Inbox.Count == 0) add("아직 받은 편지가 없어요", null, "메뉴의 ‘편지 쓰기’에서 나에게 연습 편지를 보내 보세요.");
@@ -1364,7 +1377,7 @@ namespace Omogi
     // ── 친구 ──
     sealed class FriendsForm : LetterForm
     {
-        const int W = 400, BaseHeight = 460;
+        const int W = 400, BaseHeight = 490;
         readonly LetterBox box;
         readonly HintBox nameField = new HintBox(), codeField = new HintBox(), handleField = new HintBox();
         string note = "";
@@ -1382,17 +1395,16 @@ namespace Omogi
 
         public void ClearNote() { note = ""; }
 
-        Label AddLabel(string text, int x, int y, int w, int h, float size = 9.75f, bool bold = false, Color? color = null)
+        Txt AddLabel(string text, int x, int y, int w, int h, float size = 9.75f, bool bold = false, Color? color = null, bool oneLine = false)
         {
-            Label l = MakeLabel(text, R(x, y, w, h), size, bold, color);
+            Txt l = MakeLabel(text, R(x, y, w, h), size, bold, color, oneLine);
             Controls.Add(l);
             return l;
         }
 
-        Button AddButton(string text, int x, int y, int w, int h, Action action)
+        PillButton AddButton(string text, int x, int y, int w, int h, Action action)
         {
-            var b = new Button { Text = text, Bounds = R(x, y, w, h), Font = Face(8.25f), UseMnemonic = false };
-            b.Click += (s, e) => action();
+            var b = new PillButton(text, action) { Bounds = R(x, y, w, h + 3), Small = true };      // +3: 버튼 아래 그늘
             Controls.Add(b);
             return b;
         }
@@ -1400,10 +1412,15 @@ namespace Omogi
         void AddField(HintBox field, string hint, int x, int y, int w, bool mono)
         {
             field.Font = mono ? Face(9.75f, false, true) : Face(9.75f);
+            field.BorderStyle = BorderStyle.FixedSingle;
+            Theme.Tint(field);
             field.Bounds = R(x, y, w, 24);
             field.Hint = hint;
             Controls.Add(field);
         }
+
+        // 96dpi 기준 값으로 되돌린다 (잰 글자 높이만큼 아래로 내려갈 때 쓴다).
+        int Unscale(int px) { return (int)Math.Ceiling(px / K); }
 
         bool IsField(Control c) { return c == nameField || c == codeField || c == handleField; }
 
@@ -1419,7 +1436,7 @@ namespace Omogi
             Controls.Clear();
             foreach (Control c in old) if (!IsField(c)) c.Dispose();
 
-            Color gray = SystemColors.GrayText;
+            Color gray = Theme.Ink2;
             // 친구가 많으면 창을 그만큼 키운다 (네 명까지는 기본 높이).
             rowFriends = box.Profile == null ? new List<Friend>()
                 : box.ServerFriends.OrderBy(f => f.Incoming ? 0 : f.Status == "accepted" ? 1 : 2).Take(12).ToList();
@@ -1431,35 +1448,41 @@ namespace Omogi
             {
                 if (!box.ServerAvailable)
                 {
-                    AddLabel("아직 편지 서버가 연결되지 않았어요", 24, 36, W - 48, 24, 11.25f, true);
+                    Txt head = AddLabel("아직 편지 서버가 연결되지 않았어요", 24, 36, W - 48, 24, 11.25f, true);
                     AddLabel("지금은 ‘편지 쓰기’에서 나에게 보내는 연습 편지만 쓸 수 있어요. 서버가 준비되면 이 창에서 친구 코드를 주고받아 친구를 맺게 됩니다.",
-                             24, 70, W - 48, 76, 9.75f, false, gray);
+                             24, Unscale(head.Bottom) + 10, W - 48, 76, 9.75f, false, gray);
                     return;
                 }
 
                 LetterBox.ProfileInfo me = box.Profile;
                 if (me == null)
                 {
-                    AddLabel("친구와 편지 주고받기", 24, 30, W - 48, 24, 11.25f, true);
-                    AddLabel("시작하면 아래 이름과 편지를 잠그는 공개 키가 편지 서버에 저장되고, 친구 코드가 만들어져요. 이메일이나 비밀번호는 필요 없어요.\n\n편지 내용은 받는 친구만 열 수 있게 잠가서 보내므로 서버에서는 읽을 수 없어요. 언제든 이 창에서 서버의 내 정보를 지울 수 있어요.",
-                             24, 62, W - 48, 160, 9.75f, false, gray);
-                    AddLabel("친구에게 보일 이름", 24, 232, 200, 18, 9f);
-                    AddField(nameField, "20자까지", 24, 254, 220, false);
-                    AddLabel("아이디 — 친구가 나를 찾을 때 씁니다 (안 정해도 돼요)", 24, 292, W - 48, 18, 9f);
-                    AddField(handleField, "영문 소문자·숫자·_ 3~16자", 24, 314, 220, true);
-                    Button go = AddButton("시작하기", 252, 311, 100, 30, StartTapped);
-                    go.Font = Face(9.75f);
+                    // 글자 높이를 재서 그만큼씩 내려간다 (줄이 늘어도 아래 것과 겹치지 않는다).
+                    Txt head = AddLabel("친구와 편지 주고받기", 24, 30, W - 48, 24, 11.25f, true);
+                    Txt about = AddLabel("시작하면 아래 이름과 편지를 잠그는 공개 키가 편지 서버에 저장되고, 친구 코드가 만들어져요. 이메일이나 비밀번호는 필요 없어요.\n\n편지 내용은 받는 친구만 열 수 있게 잠가서 보내므로 서버에서는 읽을 수 없어요. 언제든 이 창에서 서버의 내 정보를 지울 수 있어요.",
+                             24, Unscale(head.Bottom) + 8, W - 48, 160, 9.75f, false, gray);
+                    int fy = Math.Max(232, Unscale(about.Bottom) + 14);
+                    Txt nameLabel = AddLabel("친구에게 보일 이름", 24, fy, W - 48, 18, 9f);
+                    fy = Unscale(nameLabel.Bottom) + 4;
+                    AddField(nameField, "20자까지", 24, fy, 220, false);
+                    fy += 38;
+                    Txt idLabel = AddLabel("아이디 — 친구가 나를 찾을 때 씁니다 (안 정해도 돼요)", 24, fy, W - 48, 18, 9f);
+                    fy = Unscale(idLabel.Bottom) + 4;
+                    AddField(handleField, "영문 소문자·숫자·_ 3~16자", 24, fy, 220, true);
+                    PillButton go = AddButton("시작하기", 252, fy - 4, 100, 30, StartTapped);
+                    go.Small = false;
+                    go.Primary = true;
                     go.Enabled = !busy;
-                    if (note.Length > 0) AddLabel(note, 24, 352, W - 48, 40, 9f, false, Color.Firebrick);
+                    if (note.Length > 0) AddLabel(note, 24, fy + 38, W - 48, 40, 9f, false, Theme.Bad);
                     return;
                 }
 
                 // 내 아이디가 있으면 아이디를 크게, 없으면 친구 코드를 크게 보여 준다.
                 string big = me.Handle != null ? "@" + me.Handle : me.Code;
-                AddLabel(me.Handle == null ? me.Name + "의 친구 코드" : me.Name + "의 아이디   ·   친구 코드 " + me.Code, 24, 24, 352, 18, 9f, false, gray);
+                AddLabel(me.Handle == null ? me.Name + "의 친구 코드" : me.Name + "의 아이디   ·   친구 코드 " + me.Code, 24, 24, 352, 18, 9f, false, gray, true);
                 var code = new TextBox       // 골라서 복사할 수 있게 읽기 전용 입력 칸으로 둔다
                 {
-                    Text = big, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = BackColor, TabStop = false,
+                    Text = big, ReadOnly = true, BorderStyle = BorderStyle.None, BackColor = Theme.Panel, ForeColor = Theme.Ink, TabStop = false,
                     Font = Face(big.Length > 12 ? 14f : 18f, true, true), Bounds = R(24, 46, 260, 32),
                 };
                 Controls.Add(code);
@@ -1468,20 +1491,27 @@ namespace Omogi
 
                 AddField(handleField, me.Handle == null ? "아이디 정하기 (영문 소문자·숫자·_)" : "새 아이디로 바꾸기", 24, y, 220, true);
                 AddButton(me.Handle == null ? "아이디 정하기" : "아이디 바꾸기", 252, y - 1, 110, 26, HandleTapped);
-                y += 38;
+                y += 40;
 
-                AddLabel("친구의 아이디나 코드를 받았다면", 24, y + 2, 300, 18, 9f, false, gray);
-                AddField(codeField, "아이디 또는 8자 코드", 24, y + 26, 220, true);
-                AddButton("친구 요청", 252, y + 25, 86, 26, RequestTapped);
-                y += 60;
+                var addTag = new TagLabel("친구 추가") { Location = new Point(S(24), S(y)) };
+                Controls.Add(addTag);
+                Txt addAbout = MakeLabel("친구의 아이디나 코드를 받았다면", new Rectangle(addTag.Right + S(8), 0, S(W - 24) - addTag.Right - S(8), S(18)), 8.25f, false, gray, true);
+                addAbout.Top = addTag.Top + (addTag.Height - addAbout.Height) / 2;
+                Controls.Add(addAbout);
+                AddField(codeField, "아이디 또는 8자 코드", 24, y + 28, 220, true);
+                AddButton("친구 요청", 252, y + 27, 86, 26, RequestTapped);
+                y += 62;
                 if (note.Length > 0)
                 {
-                    AddLabel(note, 24, y + 2, W - 48, 18, 9f, false, gray).AutoEllipsis = true;
+                    AddLabel(note, 24, y + 2, W - 48, 18, 9f, false, gray, true);
                     y += 24;
                 }
 
-                Controls.Add(new Label { AutoSize = false, Bounds = new Rectangle(S(24), S(y + 7), S(W - 48), 1), BackColor = SystemColors.ControlDark });
-                y += 16;
+                Controls.Add(Theme.Line(S(24), S(y + 7), S(W - 48)));
+                y += 18;
+                int accepted = rowFriends.Count(f => f.Status == "accepted" && !f.Incoming);
+                Controls.Add(new TagLabel("친구 " + accepted + "명") { Location = new Point(S(24), S(y)) });
+                y += 26;
 
                 if (rowFriends.Count == 0)
                     AddLabel("아직 친구가 없어요. 위의 코드를 친구에게 보내거나, 친구의 코드를 입력해 보세요.", 24, y + 8, W - 48, 40, 9f, false, gray);
@@ -1489,22 +1519,22 @@ namespace Omogi
                 {
                     Friend f = rowFriends[i];
                     string state = f.Incoming ? "친구 요청이 왔어요" : f.Status == "accepted" ? "친구" : "수락을 기다리는 중";
-                    AddLabel(f.Label, 24, y + 5, f.Incoming ? 176 : 230, 19, 9.75f, true).AutoEllipsis = true;
-                    AddLabel(state, 24, y + 25, 170, 16, 8.25f, false, gray);
+                    AddLabel(f.Label, 24, y + 5, f.Incoming ? 176 : 230, 19, 9.75f, true, null, true);
+                    AddLabel(state, 24, y + 25, 170, 16, 8.25f, false, gray, true);
                     if (f.Incoming)
                     {
-                        AddButton("수락", 204, y + 11, 52, 25, () => AcceptTapped(f));
-                        AddButton("거절", 260, y + 11, 52, 25, () => DeclineTapped(f));
-                        AddButton("차단", 316, y + 11, 52, 25, () => BlockTapped(f));
+                        AddButton("수락", 204, y + 10, 52, 25, () => AcceptTapped(f)).Primary = true;
+                        AddButton("거절", 260, y + 10, 52, 25, () => DeclineTapped(f));
+                        AddButton("차단", 316, y + 10, 52, 25, () => BlockTapped(f));
                     }
                     else
                     {
-                        AddButton(f.Status == "accepted" ? "끊기" : "취소", 260, y + 11, 52, 25, () => RemoveTapped(f));
-                        if (f.Status == "accepted") AddButton("차단", 316, y + 11, 52, 25, () => BlockTapped(f));
+                        AddButton(f.Status == "accepted" ? "끊기" : "취소", 260, y + 10, 52, 25, () => RemoveTapped(f));
+                        if (f.Status == "accepted") AddButton("차단", 316, y + 10, 52, 25, () => BlockTapped(f));
                     }
                     y += 44;
                 }
-                AddButton("서버에서 내 정보 지우기…", 20, height - 38, 180, 25, LeaveTapped);
+                AddButton("서버에서 내 정보 지우기…", 20, height - 40, 180, 25, LeaveTapped);
             }
             finally
             {

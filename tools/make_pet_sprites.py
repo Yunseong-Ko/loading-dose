@@ -47,7 +47,9 @@ BX, GROUND = 10, 26          # 몸의 왼쪽 끝 x, 발바닥 y (발 가운데�
 # 순서(=wear.png 의 줄 순서)를 바꾸면 pet.swift 와 Pet.cs 의 목록도 같이 바꿀 것.
 WEAR_OUT = ROOT / "omogi" / "pet" / "wear.png"
 BADGES = 25                  # 과목별 배지 (kmle.txt 의 과목 순서). 모양은 같고 색만 다르다.
-ITEMS = ["scarf", "straw", "glasses", "scrubcap", "steth", "gradcap", "crown", "medal"] + [f"badge{i}" for i in range(BADGES)]
+# 새 물건은 반드시 맨 뒤에 붙인다 (앞의 줄 번호가 바뀌면 이미 나간 앱과 어긋난다).
+ITEMS = (["scarf", "straw", "glasses", "scrubcap", "steth", "gradcap", "crown", "medal"] + [f"badge{i}" for i in range(BADGES)]
+         + ["mask", "bowtie", "phones", "shades", "santa"])
 
 RED, RED2 = (222, 62, 58, 255), (168, 40, 46, 255)
 STRAW, STRAW2, BAND = (236, 200, 124, 255), (190, 150, 82, 255), (200, 84, 70, 255)
@@ -100,6 +102,40 @@ FRONT = {
              + span(0, 4, 11, GOLD2) + [(7, -1, RED), (8, -1, RED)],
     "medal": [(7, 10, RED), (8, 10, RED), (7, 11, GOLD), (8, 11, GOLD), (7, 12, GOLD2), (8, 12, GOLD2)],
 }
+
+
+MASK, MASK2 = (164, 210, 236, 255), (108, 160, 196, 255)
+PURPLE, PURPLE2 = (150, 96, 214, 255), (104, 60, 160, 255)
+ORANGE, ORANGE2 = (255, 138, 76, 255), (194, 65, 12, 255)
+SNOW, SNOW2 = (240, 243, 250, 255), (196, 204, 220, 255)
+
+
+def block(x0, y0, x1, y1, c):
+    return [(x, y, c) for y in range(y0, y1 + 1) for x in range(x0, x1 + 1)]
+
+
+SIDE.update({
+    "mask": span(8, 8, 11, MASK2) + block(12, 7, 15, 9, MASK) + span(10, 12, 15, MASK2),
+    "bowtie": [(11, 10, PURPLE), (11, 12, PURPLE), (12, 10, PURPLE), (12, 11, PURPLE), (12, 12, PURPLE), (13, 11, PURPLE2),
+               (14, 10, PURPLE), (14, 11, PURPLE), (14, 12, PURPLE), (15, 10, PURPLE), (15, 12, PURPLE)],
+    "phones": span(-1, 6, 9, BLACK) + [(5, 0, BLACK), (6, 0, BLACK), (5, 1, BLACK), (5, 2, BLACK), (5, 3, BLACK)]
+              + block(4, 4, 7, 8, ORANGE) + span(4, 4, 7, ORANGE2) + span(8, 4, 7, ORANGE2) + [(4, y, ORANGE2) for y in range(4, 9)],
+    "shades": block(10, 5, 14, 7, RIM) + span(5, 5, 9, RIM) + [(11, 5, DARK2), (12, 6, DARK2)],
+    "santa": span(2, 2, 13, SNOW) + span(3, 2, 13, SNOW2) + span(1, 4, 11, RED) + span(0, 4, 10, RED) + span(-1, 3, 9, RED)
+             + span(-2, 2, 7, RED) + span(-3, 1, 4, RED2) + block(-1, -3, 0, -2, SNOW) + [(-1, -1, SNOW2), (0, -1, SNOW2)],
+})
+FRONT.update({
+    "mask": block(4, 7, 11, 9, MASK) + span(10, 5, 10, MASK2) + span(8, 0, 3, MASK2) + span(8, 12, 15, MASK2),
+    "bowtie": [(4, 10, PURPLE), (4, 12, PURPLE), (5, 10, PURPLE), (5, 11, PURPLE), (5, 12, PURPLE), (6, 11, PURPLE), (7, 11, PURPLE2),
+               (8, 11, PURPLE2), (9, 11, PURPLE), (10, 10, PURPLE), (10, 11, PURPLE), (10, 12, PURPLE), (11, 10, PURPLE), (11, 12, PURPLE)],
+    "phones": span(-1, 4, 11, BLACK) + [(2, 0, BLACK), (3, 0, BLACK), (12, 0, BLACK), (13, 0, BLACK), (1, 1, BLACK), (14, 1, BLACK),
+                                        (0, 2, BLACK), (15, 2, BLACK), (0, 3, BLACK), (15, 3, BLACK)]
+              + block(-2, 4, 0, 8, ORANGE) + block(15, 4, 17, 8, ORANGE) + [(-2, y, ORANGE2) for y in range(4, 9)] + [(17, y, ORANGE2) for y in range(4, 9)],
+    "shades": block(2, 5, 6, 7, RIM) + block(9, 5, 13, 7, RIM) + [(7, 5, RIM), (8, 5, RIM), (0, 5, RIM), (1, 5, RIM), (14, 5, RIM), (15, 5, RIM),
+                                                                (3, 5, DARK2), (4, 6, DARK2), (10, 5, DARK2), (11, 6, DARK2)],
+    "santa": span(2, 1, 14, SNOW) + span(3, 1, 14, SNOW2) + span(1, 3, 12, RED) + span(0, 4, 12, RED) + span(-1, 5, 13, RED)
+             + span(-2, 7, 14, RED) + span(-3, 10, 15, RED2) + block(15, -3, 16, -2, SNOW) + [(15, -1, SNOW2), (16, -1, SNOW2)],
+})
 
 
 def badge_colors(i):

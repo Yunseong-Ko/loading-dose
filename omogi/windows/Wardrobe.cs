@@ -24,16 +24,24 @@ namespace Omogi
         public const string Head = "머리", Face = "얼굴", Neck = "목";
         public static event Action Changed;
 
+        // 값은 싼 것부터. 하루에 많아야 60마리라 전부 모으려면 두 달쯤 걸린다. Row 는 wear.png 의 줄 번호라 순서와 상관없다.
         public static readonly WearItem[] Items =
         {
-            new WearItem { Id = "scarf", Row = 0, Name = "빨간 목도리", Slot = Neck, Price = 30 },
-            new WearItem { Id = "straw", Row = 1, Name = "밀짚모자", Slot = Head, Price = 40 },
-            new WearItem { Id = "glasses", Row = 2, Name = "동그란 안경", Slot = Face, Price = 40 },
-            new WearItem { Id = "scrubcap", Row = 3, Name = "수술모", Slot = Head, Price = 60 },
-            new WearItem { Id = "steth", Row = 4, Name = "청진기", Slot = Neck, Price = 80 },
-            new WearItem { Id = "gradcap", Row = 5, Name = "학사모", Slot = Head, Price = 120 },
-            new WearItem { Id = "crown", Row = 6, Name = "왕관", Slot = Head, Price = 250 },
+            new WearItem { Id = "scarf", Row = 0, Name = "빨간 목도리", Slot = Neck, Price = 50 },
+            new WearItem { Id = "straw", Row = 1, Name = "밀짚모자", Slot = Head, Price = 80 },
+            new WearItem { Id = "glasses", Row = 2, Name = "동그란 안경", Slot = Face, Price = 100 },
+            new WearItem { Id = "mask", Row = 33, Name = "수술 마스크", Slot = Face, Price = 120 },
+            new WearItem { Id = "scrubcap", Row = 3, Name = "수술모", Slot = Head, Price = 150 },
+            new WearItem { Id = "bowtie", Row = 34, Name = "나비넥타이", Slot = Neck, Price = 180 },
+            new WearItem { Id = "steth", Row = 4, Name = "청진기", Slot = Neck, Price = 250 },
+            new WearItem { Id = "phones", Row = 35, Name = "헤드폰", Slot = Head, Price = 300 },
+            new WearItem { Id = "shades", Row = 36, Name = "선글라스", Slot = Face, Price = 400 },
+            new WearItem { Id = "gradcap", Row = 5, Name = "학사모", Slot = Head, Price = 500 },
+            new WearItem { Id = "santa", Row = 37, Name = "산타 모자", Slot = Head, Price = 600 },
+            new WearItem { Id = "crown", Row = 6, Name = "왕관", Slot = Head, Price = 1000 },
         };
+        /// wear.png 의 줄 수: 옷 8줄(0~7) + 과목 배지 25줄(8~32) + 새 옷 5줄(33~37)
+        public const int SheetRows = 38;
 
         /// 과목별 배지: 그 과목에서 MedalGoal 문제를 맞히면 받는다. 순서는 packs/kmle.txt 의 과목 순서이고 wear.png 의 8번째 줄부터다.
         public static readonly string[] Topics =
@@ -245,39 +253,37 @@ namespace Omogi
         public static void DebugGrant(int n) { Load(); minis += n; Save(); }       // 자체 점검용
     }
 
-    /// 옷장 창: 가진 꼬마 뱁새 수, 입은 모습, 물건 목록, 과목 배지.
-    sealed class WardrobeForm : Form
+    /// 옷장 창: 가진 꼬마 뱁새 수, 입은 모습, 물건 목록(두 줄), 과목 배지.
+    sealed class WardrobeForm : ThemedForm
     {
         readonly Pet pet;
-        const int RowH = 46, CellH = 44, W = 440;
+        const int RowH = 44, CellH = 35, W = 600;
 
         public WardrobeForm(Pet pet)
         {
             this.pet = pet;
             Text = "옷장";
-            Font = new Font("Malgun Gothic", 9f);
             AutoScaleMode = AutoScaleMode.None;         // 좌표는 96dpi 기준으로 적고 Dpi.R() 로 맞춘다
             FormBorderStyle = FormBorderStyle.FixedSingle;
             MaximizeBox = false;
             MinimizeBox = false;
-            StartPosition = FormStartPosition.CenterScreen;
-            BackColor = Color.White;
+            StartPosition = FormStartPosition.Manual;
             try { Icon = Icon.ExtractAssociatedIcon(Application.ExecutablePath); } catch { }
-            ClientSize = new Size(Dpi.S(W), Dpi.S(146 + RowH * Wardrobe.Items.Length + 36 + CellH * 5 + 36));
+            ClientSize = new Size(Dpi.S(W), Dpi.S(ContentHeight));
             Dpi.FitToScreen(this);
+            Dpi.Center(this);
             Wardrobe.Changed += OnChanged;
             Render();
         }
 
+        static int ItemRows { get { return (Wardrobe.Items.Length + 1) / 2; } }       // 옷은 두 줄로 늘어놓는다
+        static int BadgeRows { get { return (Wardrobe.Badges.Length + 4) / 5; } }
+        static int ContentHeight { get { return 134 + 26 + RowH * ItemRows + 10 + 26 + CellH * BadgeRows + 8 + 18 + 10; } }
+
         void OnChanged() { if (!IsDisposed && Visible) Render(); }
 
-        static Label Text_(string text, Rectangle r, float size, FontStyle style, Color color)
-        {
-            return new Label { Text = text, Bounds = r, Font = new Font("Malgun Gothic", size, style), ForeColor = color, BackColor = Color.Transparent, AutoEllipsis = true };
-        }
-
         // cropTop: 그림 위쪽의 빈 줄을 이만큼(스프라이트 픽셀) 잘라 낸다 (줄 간격이 좁은 목록에서 쓴다).
-        PictureBox Picture(int[] rows, Rectangle r, int scale, int cropTop = 0)
+        Pic Picture(int[] rows, Rectangle r, int scale, int cropTop = 0)
         {
             Bitmap image = pet.PreviewImage(rows, Dpi.S(scale));
             if (image != null && cropTop > 0)
@@ -287,7 +293,19 @@ namespace Omogi
                 image.Dispose();
                 image = cropped;
             }
-            return new PictureBox { Image = image, SizeMode = PictureBoxSizeMode.CenterImage, Bounds = r };
+            return new Pic(image, r);
+        }
+
+        void Put(Control c, int x, int y) { c.Location = new Point(Dpi.S(x), Dpi.S(y)); Controls.Add(c); }
+
+        /// 머리띠와 그 오른쪽의 짧은 설명
+        void Header(string tag, string about, int y)
+        {
+            var t = new TagLabel(tag);
+            Put(t, 20, y);
+            Txt a = Theme.Text(about, 8.25f, false, Theme.Ink2).Within(Dpi.S(W - 20) - t.Right - Dpi.S(8));
+            a.Location = new Point(t.Right + Dpi.S(8), t.Top + (t.Height - a.Height) / 2);
+            Controls.Add(a);
         }
 
         public void Render()
@@ -298,62 +316,77 @@ namespace Omogi
             foreach (Control c in Controls.Cast<Control>().ToList())
             {
                 Controls.Remove(c);
-                var p = c as PictureBox;
-                if (p != null && p.Image != null) p.Image.Dispose();
-                c.Dispose();
+                c.Dispose();                            // 그림(Pic)은 제 그림을 함께 치운다
             }
-            Controls.Add(Picture(Wardrobe.WornRows, Dpi.R(20, 16, 144, 112), 4));
-            Controls.Add(Text_("꼬마 뱁새 " + Wardrobe.Minis + "마리", Dpi.R(180, 28, 240, 30), 15f, FontStyle.Bold, Color.FromArgb(28, 28, 30)));
-            Controls.Add(Text_("오늘 받은 수 " + Wardrobe.EarnedToday + " / " + Wardrobe.DailyCap, Dpi.R(181, 60, 240, 18), 9f, FontStyle.Regular, Color.Gray));
-            Controls.Add(Text_("문제를 맞히면 1마리. 다섯 번 연속으로 맞혀 펑 터지면, 흩어지는 꼬마들을 눌러서 잡으세요.",
-                Dpi.R(181, 82, 244, 36), 8.25f, FontStyle.Regular, Color.Gray));
-            Controls.Add(new Label { Bounds = Dpi.R(20, 138, W - 40, 1), BackColor = Color.FromArgb(225, 225, 225) });
+            Controls.Add(Picture(Wardrobe.WornRows, Dpi.R(20, 8, 144, 112), 4));
+            int tx = Dpi.S(180), tw = Dpi.S(W - 20) - tx;
+            Txt minis = Theme.Text("꼬마 뱁새 " + Wardrobe.Minis + "마리", 15f, true);
+            minis.Location = new Point(tx, Dpi.S(18));
+            Txt today = Theme.Text("오늘 받은 수 " + Wardrobe.EarnedToday + " / " + Wardrobe.DailyCap, 9f, false, Theme.Ink2);
+            today.Location = new Point(tx + Dpi.S(1), minis.Bottom + Dpi.S(4));
+            Txt how = Theme.Text("문제를 맞히면 1마리. 다섯 번 연속으로 맞혀 펑 터지면, 흩어지는 꼬마들을 눌러서 잡으세요.", 8.25f, false, Theme.Ink2, tw);
+            how.Location = new Point(tx + Dpi.S(1), today.Bottom + Dpi.S(6));
+            Controls.AddRange(new Control[] { minis, today, how });
+            Controls.Add(Theme.Line(Dpi.S(20), Dpi.S(126), Dpi.S(W - 40)));
 
-            int y = 146;
-            foreach (WearItem item in Wardrobe.Items)
+            // 물건 목록 (두 줄)
+            int owned = Wardrobe.Items.Count(i => Wardrobe.Owns(i.Id));
+            Header("옷", owned + " / " + Wardrobe.Items.Length + "개 모음", 134);
+            int colW = (W - 40 - 16) / 2, listTop = 134 + 26;
+            for (int i = 0; i < Wardrobe.Items.Length; i++)
             {
-                WearItem it = item;
-                bool have = Wardrobe.Owns(it.Id), wearing = Wardrobe.IsWorn(it.Id);
-                Controls.Add(Picture(have ? Wardrobe.RowsTrying(it.Id) : new[] { it.Row }, Dpi.R(20, y, 72, RowH), 2, 5));
-                Controls.Add(Text_(it.Name, Dpi.R(100, y + 4, 200, 20), 9.75f, FontStyle.Bold, Color.FromArgb(28, 28, 30)));
+                WearItem it = Wardrobe.Items[i];
+                int x = 20 + (i % 2) * (colW + 16), y = listTop + (i / 2) * RowH;
+                bool have = Wardrobe.Owns(it.Id), wearing = Wardrobe.IsWorn(it.Id), can = have || Wardrobe.Minis >= it.Price;
+                Controls.Add(Picture(have ? Wardrobe.RowsTrying(it.Id) : new[] { it.Row }, Dpi.R(x, y, 72, RowH), 2, 5));
+                int textX = Dpi.S(x + 76), textW = Dpi.S(colW - 76 - 80);
+                Txt name = Theme.Text(it.Name, 9.75f, true).Within(textW);
                 string sub = it.Slot;
-                if (!have) sub += "  ·  꼬마 뱁새 " + it.Price + "마리";
-                else if (wearing) sub += "  ·  입고 있어요";
-                Controls.Add(Text_(sub, Dpi.R(100, y + 24, 210, 18), 8.25f, FontStyle.Regular, Color.Gray));
-                var b = new Button { Text = have ? (wearing ? "벗기" : "입히기") : "사기", Bounds = Dpi.R(W - 116, y + 8, 96, 30), FlatStyle = FlatStyle.System };
-                b.Enabled = have || Wardrobe.Minis >= it.Price;
+                if (!have) sub += " · " + it.Price + "마리";
+                else if (wearing) sub += " · 입고 있어요";
+                Txt note = Theme.Text(sub, 8.25f, false, can ? Theme.Ink2 : Theme.Ink3).Within(textW);
+                int block = name.Height + Dpi.S(1) + note.Height, ty = Dpi.S(y) + Math.Max(0, (Dpi.S(RowH) - block) / 2);
+                name.Location = new Point(textX, ty);
+                note.Location = new Point(textX, name.Bottom + Dpi.S(1));
+                Controls.Add(name);
+                Controls.Add(note);
+                var b = new PillButton(have ? (wearing ? "벗기" : "입히기") : "사기")
+                {
+                    Bounds = Dpi.R(x + colW - 76, y + (RowH - 32) / 2, 76, 32),
+                    Enabled = can,
+                    Primary = !have && can,                                          // 살 수 있으면 초록
+                };
                 b.Click += (s, e) =>
                 {
                     if (Wardrobe.Owns(it.Id)) Wardrobe.ToggleWear(it.Id);
                     else if (Wardrobe.Buy(it.Id)) Wardrobe.ToggleWear(it.Id);        // 사자마자 입혀 본다
                 };
                 Controls.Add(b);
-                y += RowH;
             }
 
             // 과목 배지: 한 과목에서 100문제를 맞히면 받는다. 받은 것은 누르면 달고, 다시 누르면 뗀다.
-            Controls.Add(new Label { Bounds = Dpi.R(20, y + 4, W - 40, 1), BackColor = Color.FromArgb(225, 225, 225) });
-            Controls.Add(Text_("과목 배지 — 한 과목에서 " + Wardrobe.MedalGoal + "문제를 맞히면 받아요 (목에 답니다)", Dpi.R(20, y + 12, W - 40, 18), 8.25f, FontStyle.Regular, Color.Gray));
-            int top = y + 36, cw = (W - 40) / 5;
+            int by = listTop + RowH * ItemRows + 10;
+            Header("과목 배지", "한 과목에서 " + Wardrobe.MedalGoal + "문제를 맞히면 받아요 (목에 답니다)", by);
+            int top = by + 26, cw = (W - 40) / 5;
             for (int i = 0; i < Wardrobe.Badges.Length; i++)
             {
                 WearItem it = Wardrobe.Badges[i];
                 bool have = Wardrobe.Owns(it.Id);
                 string name = it.Note.Replace("소아청소년과", "소아").Replace("정신건강의학과", "정신");
-                var b = new Button
+                var b = new PillButton(name + "\n" + (have ? "받음" : Wardrobe.TopicCount(it.Note) + "/" + Wardrobe.MedalGoal))
                 {
-                    Text = (Wardrobe.IsWorn(it.Id) ? "● " : "") + name + "\n" + (have ? "받음" : Wardrobe.TopicCount(it.Note) + "/" + Wardrobe.MedalGoal),
+                    Flat = true,
                     Bounds = Dpi.R(20 + (i % 5) * cw, top + (i / 5) * CellH, cw - 4, CellH - 4),
-                    Font = new Font("Malgun Gothic", 8f, have ? FontStyle.Bold : FontStyle.Regular),
-                    FlatStyle = FlatStyle.Flat, BackColor = have ? Color.FromArgb(246, 246, 248) : Color.White,
-                    ForeColor = Color.FromArgb(28, 28, 30), Enabled = have, UseMnemonic = false, Padding = Padding.Empty,
+                    Font = Theme.Ui(7.75f, have),
+                    Enabled = have,
+                    Marked = Wardrobe.IsWorn(it.Id),
                 };
-                b.FlatAppearance.BorderSize = have ? 1 : 0;
-                b.FlatAppearance.BorderColor = Color.FromArgb(200, 200, 205);
                 b.Click += (s, e) => Wardrobe.ToggleWear(it.Id);
                 Controls.Add(b);
             }
-            Controls.Add(Text_("이 컴퓨터에 저장됩니다. 입은 옷은 마을에서 친구에게 보여요.", Dpi.R(20, top + CellH * 5 + 8, W - 40, 18), 8.25f, FontStyle.Regular, Color.DarkGray));
+            Txt foot = Theme.Text("이 컴퓨터에 저장됩니다. 입은 옷은 마을에서 친구에게 보여요.", 8.25f, false, Theme.Ink3);
+            foot.Location = new Point(Dpi.S(20), Dpi.S(top + CellH * BadgeRows + 8));
+            Controls.Add(foot);
             if (AutoScroll) AutoScrollPosition = new Point(-scroll.X, -scroll.Y);
             ResumeLayout();
         }
@@ -363,6 +396,12 @@ namespace Omogi
             if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; Hide(); return; }
             Wardrobe.Changed -= OnChanged;
             base.OnFormClosing(e);
+        }
+
+        /// 자체 점검용: 옷 목록의 버튼들 (놓인 순서대로)
+        public List<PillButton> ItemButtons
+        {
+            get { return Controls.OfType<PillButton>().Where(b => !b.Flat).ToList(); }
         }
 
         public void Snapshot(string path)
