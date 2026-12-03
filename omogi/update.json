@@ -1,15 +1,15 @@
 {
   "_": "앱 안의 업데이트 확인이 읽는 파일. 릴리스를 올린 뒤에 version, url, sha256(zip 파일의 SHA-256)을 고친다. 릴리스보다 먼저 고치면 안 된다.",
   "mac": {
-    "version": "0.5.0",
-    "url": "https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.5.0/Omogi-Mac.zip",
-    "sha256": "5e6bb13bd5f3ab427737bd6572de9dc7d5ff6272f433ee924bf1dfa69978f676",
-    "notes": "앱 안 업데이트와 기록 창"
+    "version": "0.6.0",
+    "url": "https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.6.0/Omogi-Mac.zip",
+    "sha256": "dc07ea462545db7312634fca11009fe86570f9c04d976d8fb872c1925a736b84",
+    "notes": "창 하나로 모았어요"
   },
   "windows": {
-    "version": "0.4.0",
-    "url": "https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.5.0/Omogi-Windows.zip",
-    "sha256": "0075f2e6aaa74b241442d43f29ac9c9b4073423498c3034d30a7c0421e3a4fc0",
-    "notes": "앱 안 업데이트와 기록 창"
+    "version": "0.5.0",
+    "url": "https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.6.0/Omogi-Windows.zip",
+    "sha256": "485cc6a7187a71802639c9c635af05f13691f68a906021f830d34ea77805e54f",
+    "notes": "창 하나로 모았어요"
   }
 }
