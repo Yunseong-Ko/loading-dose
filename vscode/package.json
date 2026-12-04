@@ -1,0 +1,33 @@
+{
+  "name": "omogi-vscode",
+  "displayName": "Omogi for VS Code",
+  "description": "Jupyter 셀 실행 중 O/X 퀴즈를 보여 줍니다.",
+  "version": "0.0.1",
+  "publisher": "omogi",
+  "engines": {
+    "vscode": "^1.85.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "onStartupFinished"
+  ],
+  "main": "./out/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "omogi-vscode.showQuiz",
+        "title": "Omogi: 퀴즈 열기"
+      }
+    ]
+  },
+  "scripts": {
+    "compile": "tsc -p ."
+  },
+  "devDependencies": {
+    "@types/node": "^18.19.0",
+    "@types/vscode": "^1.85.0",
+    "typescript": "^5.3.3"
+  }
+}
