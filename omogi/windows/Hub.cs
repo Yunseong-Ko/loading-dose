@@ -232,6 +232,10 @@ namespace Omogi
         }
 
         // ── 자체 점검용 ──
+        /// 스크롤하는 자리(stage)의 화면 좌표와, 지금 얼마나 내려갔는지
+        public Rectangle StageOnScreen { get { return stage.RectangleToScreen(stage.ClientRectangle); } }
+        public int ScrollY { get { return -stage.AutoScrollPosition.Y; } }
+
         /// 메뉴 칸의 글자들 (왼쪽부터)
         public string[] NavTitles { get { return navButtons.Select(b => b.Text).ToArray(); } }
 

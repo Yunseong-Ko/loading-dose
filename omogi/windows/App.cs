@@ -1350,6 +1350,36 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         pageAt("설정 화면 배치 — 배율 150%, 화면 1366x768: 스크롤 없이 들어감", PageId.Settings, 1.5f, laptop,
                             () => !hub.Scrolls && togglesOk() && s.ContentSize.Height + Dpi.S(HubForm.NavH) + Dpi.S(40) <= 768 && s.ContentSize.Width <= 1366, "window-settings-150-768.png");
                         pageAt("설정 화면 배치 — 배율 175%, 화면 1366x768 (스크롤은 허용)", PageId.Settings, 1.75f, laptop, togglesOk, "window-settings-175-768.png");
+                        // 마우스 휠: 화면이 길어 스크롤할 때, 화면 위 여러 자리에서 휠을 굴리면 내려가고 다시 올라와야 한다.
+                        // 낮은 화면(1366x520)과 150% 배율로 설정 화면이 스크롤하게 만든 뒤, 진짜 휠 입력(SendInput)을 보낸다.
+                        {
+                            Dpi.Force(1.5f);
+                            Dpi.TestArea = new Rectangle(0, 0, 1366, 520);
+                            app.Open(PageId.Settings);
+                            if (!hub.Scrolls) note("휠 점검: 설정 화면이 스크롤하지 않아 건너뜀 (" + s.ContentSize + ")");
+                            else
+                            {
+                                Native.SetForegroundWindow(hub.Handle);
+                                Rectangle st = hub.StageOnScreen;
+                                var spots = new[] { new Point(st.Left + st.Width / 2, st.Top + st.Height / 2), new Point(st.Left + Dpi.S(30), st.Top + Dpi.S(30)), new Point(st.Right - Dpi.S(40), st.Bottom - Dpi.S(30)) };
+                                foreach (Point spot in spots)
+                                {
+                                    Cursor.Position = spot;
+                                    TestKeys.Pump(150);
+                                    int y0 = hub.ScrollY;
+                                    TestKeys.Wheel(-3);
+                                    TestKeys.Pump(400);
+                                    int y1 = hub.ScrollY;
+                                    TestKeys.Wheel(3);
+                                    TestKeys.Pump(400);
+                                    int y2 = hub.ScrollY;
+                                    check("휠 스크롤 (" + (spot.X - st.Left) + "," + (spot.Y - st.Top) + "): 내리면 " + y0 + "→" + y1 + ", 올리면 →" + y2,
+                                        y1 > y0 && y2 < y1);
+                                }
+                            }
+                            Dpi.TestArea = null;
+                            Dpi.Force(real);
+                        }
                         // 새 버전 알림 카드가 홈에 뜬 모습 (네트워크 없이 상태만 바꾼다). 설정 화면의 버튼도 "업데이트" 로 바뀐다.
                         Updater.DebugSet(UpdateState.Available, new UpdateRelease { Version = "9.9.9", Url = goodUrl, Sha256 = sha, Notes = "새 옷 다섯 가지와 기록 창" });
                         pageAt("새 버전 알림 (홈, 배율 100%)", PageId.Home, 1f, roomy, () => !hub.Scrolls && hp.BannerShown && hp.BannerAction == "업데이트", "window-home-update.png");
@@ -1538,6 +1568,14 @@ namespace Omogi
         }
 
         public static int Key(ushort vk) { return Send(vk, 0, 0); }
+
+        /// 휠을 굴린다 (+ 는 위로, - 는 아래로, 한 칸 = 120).
+        public static int Wheel(int notches)
+        {
+            var w = new INPUT { type = 0 };
+            w.u.mi = new MOUSEINPUT { mouseData = unchecked((uint)(notches * 120)), dwFlags = 0x0800 /* WHEEL */ };
+            return (int)SendInput(1, new[] { w }, Marshal.SizeOf(typeof(INPUT)));
+        }
 
         public static void Pump(int ms)
         {
