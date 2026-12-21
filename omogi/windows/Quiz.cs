@@ -199,7 +199,7 @@ namespace Omogi
 
         void RollDay()
         {
-            string today = DateTime.Now.ToString("yyyy-MM-dd");
+            string today = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             if (day != today) { day = today; DayDone = 0; }
         }
 

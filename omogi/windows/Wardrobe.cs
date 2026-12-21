@@ -62,7 +62,7 @@ namespace Omogi
         static Dictionary<string, int> topicCorrect = new Dictionary<string, int>();
 
         static string FilePath { get { return Path.Combine(Config.Dir, "wardrobe.json"); } }
-        static string Today { get { return DateTime.Now.ToString("yyyy-MM-dd"); } }
+        static string Today { get { return DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture); } }
 
         /// 저장한 것을 다시 읽는다 (자체 점검에서 폴더를 바꾼 뒤에도 쓴다).
         public static void Reload()

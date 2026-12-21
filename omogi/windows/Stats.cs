@@ -39,7 +39,7 @@ namespace Omogi
 
         public static string DayKey(int offset)
         {
-            return DateTime.Now.Date.AddDays(offset).ToString("yyyy-MM-dd");
+            return DateTime.Now.Date.AddDays(offset).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         }
     }
 
