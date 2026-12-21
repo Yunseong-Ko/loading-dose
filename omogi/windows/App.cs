@@ -11,6 +11,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -1237,6 +1238,24 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         check("편지 쓰기 화면 " + composePage.Width + "x" + composePage.Height + ": 같은 창에서 열리고 메뉴 불은 \"" + hub.NavLit + "\"" + (hubBad == null ? "" : " — " + hubBad),
                             hubBad == null && hub.ShownPage == composePage && hub.Current == PageId.Compose && hub.NavLit.StartsWith("편지") && !inboxPage.Visible
                             && composePage.Width > 200 && composePage.Height > 150);
+                        // 편지 쓰기 입력: 실제 키 입력(SendInput)으로 영문·한글·Enter 를 쳐서 입력 칸에 그대로 들어가는지 본다.
+                        {
+                            TextBox ed = composePage.EditorBox;
+                            ed.Text = "";
+                            note("편지 쓰기를 연 직후 앞에 있는 창이 이 창인가: " + (Native.GetForegroundWindow() == hub.Handle)
+                                + ", 입력 칸 포커스: " + ed.Focused);
+                            Native.SetForegroundWindow(hub.Handle);
+                            composePage.FocusEditor();
+                            TestKeys.Pump(300);
+                            bool front = Native.GetForegroundWindow() == hub.Handle;
+                            int sent = TestKeys.Type("abc 안녕") + TestKeys.Key(0x0D) + TestKeys.Type("x");
+                            TestKeys.Pump(600);
+                            string typed = ed.Text.Replace("\r\n", "\\n");
+                            note("편지 입력 칸에 들어간 글: \"" + typed + "\", 보낸 입력 " + sent + "개, 앞 창 " + front);
+                            check("편지 쓰기: 키보드로 친 영문·한글·줄바꿈이 입력 칸에 들어감",
+                                front && ed.Text == "abc 안녕\r\nx" && !composePage.CounterText.StartsWith("0 /"));
+                            ed.Text = "";
+                        }
                         composePage.AddFriend();
                         hubBad = hub.Problem();
                         hub.Snapshot(Path.Combine(dir, "window-friends.png"));
@@ -1481,6 +1500,49 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                 GC.KeepAlive(mutex);
             }
             return 0;
+        }
+    }
+}
+
+namespace Omogi
+{
+    /// 자체 점검용: 진짜 키 입력을 만들어 보낸다 (지금 앞에 있는 창으로 간다).
+    static class TestKeys
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Explicit)]
+        struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct INPUT { public uint type; public INPUTUNION u; }
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern uint SendInput(uint n, INPUT[] inputs, int size);
+
+        static int Send(ushort vk, ushort scan, uint flags)
+        {
+            var down = new INPUT { type = 1 };
+            down.u.ki = new KEYBDINPUT { wVk = vk, wScan = scan, dwFlags = flags };
+            var up = down;
+            up.u.ki.dwFlags |= 0x0002 /* KEYUP */;
+            return (int)SendInput(2, new[] { down, up }, Marshal.SizeOf(typeof(INPUT)));
+        }
+
+        /// 글자마다 유니코드 입력으로 보낸다 (한글도 IME 없이 그대로 들어간다).
+        public static int Type(string text)
+        {
+            int n = 0;
+            foreach (char c in text) n += Send(0, c, 0x0004 /* UNICODE */);
+            return n;
+        }
+
+        public static int Key(ushort vk) { return Send(vk, 0, 0); }
+
+        public static void Pump(int ms)
+        {
+            var until = DateTime.Now.AddMilliseconds(ms);
+            while (DateTime.Now < until) { Application.DoEvents(); System.Threading.Thread.Sleep(15); }
         }
     }
 }

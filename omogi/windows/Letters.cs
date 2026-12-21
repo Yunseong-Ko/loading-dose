@@ -1166,6 +1166,10 @@ namespace Omogi
             UpdateCounter();
         }
 
+        /// 자체 점검에서 입력 칸에 실제로 글자가 들어가는지 보려고 연다.
+        public TextBox EditorBox { get { return editor; } }
+        public string CounterText { get { return counter.Text; } }
+
         public void FocusEditor()
         {
             ActiveControl = editor;
