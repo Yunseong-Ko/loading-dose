@@ -1356,7 +1356,8 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                             Dpi.Force(1.5f);
                             Dpi.TestArea = new Rectangle(0, 0, 1366, 520);
                             app.Open(PageId.Settings);
-                            if (!hub.Scrolls) note("휠 점검: 설정 화면이 스크롤하지 않아 건너뜀 (" + s.ContentSize + ")");
+                            check("휠 점검 준비: 낮은 화면에서 설정 화면이 스크롤함 (" + s.ContentSize + ")", hub.Scrolls);
+                            if (!hub.Scrolls) { }
                             else
                             {
                                 Native.SetForegroundWindow(hub.Handle);
