@@ -1313,6 +1313,82 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                             && File.ReadAllBytes(running).SequenceEqual(fakeExe) && File.ReadAllText(running + ".old") == "old" && !File.Exists(running + ".new"));
                         check("바꿀 새 파일이 없으면 지금 파일은 그대로", Updater.Swap(running, Path.Combine(updir, "nope.exe")) != null && File.ReadAllBytes(running).SequenceEqual(fakeExe));
 
+                        // 업데이트 버튼을 끝까지 누르기: 이 컴퓨터 안의 작은 서버(127.0.0.1)가 zip 을 내주고,
+                        // 설정 화면의 "업데이트" 버튼을 누르면 받기 → 해시 확인 → 풀기 → 실행 파일 바꾸기 → 다시 열기 신호까지 가는지 본다.
+                        // 진짜 실행 파일 대신 점검 폴더의 가짜 Omogi.exe 를 바꾸고, 다시 열지는 않는다.
+                        {
+                            byte[] newExe = new byte[4096];
+                            newExe[0] = (byte)'M'; newExe[1] = (byte)'Z';
+                            for (int i = 2; i < newExe.Length; i++) newExe[i] = (byte)(i % 251);
+                            byte[] zipBytes;
+                            using (var ms = new MemoryStream())
+                            {
+                                using (var za = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
+                                using (Stream es = za.CreateEntry("Omogi-Windows/Omogi.exe").Open())
+                                    es.Write(newExe, 0, newExe.Length);
+                                zipBytes = ms.ToArray();
+                            }
+                            string zipHash;
+                            using (var sha2 = System.Security.Cryptography.SHA256.Create())
+                                zipHash = string.Concat(sha2.ComputeHash(zipBytes).Select(b => b.ToString("x2")));
+                            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+                            listener.Start();
+                            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+                            var serve = new Thread(() =>
+                            {
+                                try
+                                {
+                                    for (int k = 0; k < 4; k++)
+                                    {
+                                        using (System.Net.Sockets.TcpClient c = listener.AcceptTcpClient())
+                                        using (System.Net.Sockets.NetworkStream ns = c.GetStream())
+                                        {
+                                            var head = new StringBuilder();
+                                            var one = new byte[1];
+                                            while (!head.ToString().EndsWith("\r\n\r\n") && ns.Read(one, 0, 1) == 1) head.Append((char)one[0]);
+                                            byte[] top = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: " + zipBytes.Length + "\r\nConnection: close\r\n\r\n");
+                                            ns.Write(top, 0, top.Length);
+                                            ns.Write(zipBytes, 0, zipBytes.Length);
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }) { IsBackground = true };
+                            serve.Start();
+                            string fakeDir = Path.Combine(dir, "update-e2e");
+                            Directory.CreateDirectory(fakeDir);
+                            string fakeRunning = Path.Combine(fakeDir, "Omogi.exe");
+                            File.WriteAllText(fakeRunning, "old app");
+                            if (File.Exists(fakeRunning + ".old")) File.Delete(fakeRunning + ".old");
+                            string restarted = null;
+                            Updater.TestExe = fakeRunning;
+                            Updater.TestRestart = e2 => restarted = e2;
+                            string url = "http://127.0.0.1:" + port + "/Omogi-Windows.zip";
+                            Func<string, UpdateState> press = hash =>
+                            {
+                                Updater.DebugSet(UpdateState.Available, new UpdateRelease { Version = "9.9.9", Url = url, Sha256 = hash, Notes = "" });
+                                app.Open(PageId.Settings);
+                                SettingsPage sp = app.SettingsPage;
+                                if (sp.CheckButton == null || sp.CheckButton.Text != "업데이트") return UpdateState.Idle;
+                                sp.CheckButton.PerformClick();
+                                var until = DateTime.Now.AddSeconds(20);
+                                while (DateTime.Now < until && (Updater.State == UpdateState.Available || Updater.State == UpdateState.Downloading)) TestKeys.Pump(100);
+                                TestKeys.Pump(200);
+                                return Updater.State;
+                            };
+                            UpdateState badState = press(new string('0', 64));
+                            check("업데이트 버튼: 해시가 다르면 설치하지 않고 실패 알림 (" + badState + ": " + Updater.Error + ")",
+                                badState == UpdateState.Failed && File.ReadAllText(fakeRunning) == "old app" && restarted == null);
+                            UpdateState goodState = press(zipHash);
+                            bool swapped = File.Exists(fakeRunning) && File.ReadAllBytes(fakeRunning).SequenceEqual(newExe);
+                            check("업데이트 버튼: 받고, 확인하고, 실행 파일을 바꾸고, 다시 열기 신호까지 (" + goodState + (Updater.Error == null ? "" : ": " + Updater.Error) + ")",
+                                swapped && restarted == fakeRunning && File.Exists(fakeRunning + ".old") && File.ReadAllText(fakeRunning + ".old") == "old app");
+                            Updater.TestExe = null;
+                            Updater.TestRestart = null;
+                            Updater.DebugSet(UpdateState.Idle, null);
+                            try { listener.Stop(); } catch { }
+                        }
+
                         // 홈·설정 화면: 배율을 바꿔 가며 다시 놓아, 글자가 제 칸보다 크거나 항목이 겹치거나 칸 밖으로 나가지 않는지 본다.
                         // 넉넉한 화면(1920x1040)에서는 스크롤이 없어야 한다.
                         float real = Dpi.K;

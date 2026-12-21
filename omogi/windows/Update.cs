@@ -115,7 +115,11 @@ namespace Omogi
             daily.Start();
         }
 
-        static string ExePath { get { return Application.ExecutablePath; } }
+        /// 자체 점검용: 바꿀 실행 파일 자리와, 바꾼 뒤 다시 여는 대신 부를 것 (평소에는 null).
+        public static string TestExe;
+        public static Action<string> TestRestart;
+
+        static string ExePath { get { return TestExe ?? Application.ExecutablePath; } }
 
         /// 업데이트하면서 이름을 바꿔 둔 예전 실행 파일("Omogi.exe.old")을 지운다.
         public static void CleanOld()
@@ -333,6 +337,7 @@ namespace Omogi
                     try { Directory.Delete(work, true); } catch { }
                     if (swap != null) { Log.Write("업데이트 실패: " + swap); Set(UpdateState.Failed, swap); return; }
                     Log.Write("업데이트: " + r.Version + " 으로 바꾸고 다시 엶");
+                    if (TestRestart != null) { TestRestart(exe); return; }
                     try
                     {
                         Process.Start(new ProcessStartInfo(exe, "--after-update") { UseShellExecute = false, WorkingDirectory = Path.GetDirectoryName(exe) });
