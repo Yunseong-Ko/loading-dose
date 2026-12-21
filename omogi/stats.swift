@@ -73,6 +73,8 @@ final class DayHeatView: NSView {
         let cal = Calendar.current
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")      // 사용자 달력(불기·일본력 등)과 상관없이 서기 날짜로
+        f.calendar = Calendar(identifier: .gregorian)
         let today = cal.startOfDay(for: Date())
         let weekday = cal.component(.weekday, from: today) - 1          // 일요일 = 0
         for w in 0..<weeks {
@@ -198,6 +200,8 @@ final class StatsWindow: NSObject, HubPage {
     private func dayKey(_ offset: Int) -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")      // 사용자 달력(불기·일본력 등)과 상관없이 서기 날짜로
+        f.calendar = Calendar(identifier: .gregorian)
         return f.string(from: Calendar.current.date(byAdding: .day, value: offset, to: Date()) ?? Date())
     }
 }

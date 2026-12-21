@@ -193,6 +193,8 @@ final class Deck {
     private static func today() -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
+        f.locale = Locale(identifier: "en_US_POSIX")      // 사용자 달력(불기·일본력 등)과 상관없이 서기 날짜로
+        f.calendar = Calendar(identifier: .gregorian)
         return f.string(from: Date())
     }
 
