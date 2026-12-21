@@ -75,8 +75,9 @@ namespace Omogi
             topicCorrect = new Dictionary<string, int>();
             try
             {
-                if (!File.Exists(FilePath)) return;
-                var j = Json.Parse(File.ReadAllText(FilePath, Encoding.UTF8));
+                string text = SafeFile.Read(FilePath);
+                if (text == null) return;
+                var j = Json.Parse(text);
                 double v;
                 if (Json.Number(j, "minis", out v)) minis = Math.Max(0, (int)v);
                 if (Json.Number(j, "dayCount", out v)) dayCount = Math.Max(0, (int)v);
@@ -91,7 +92,7 @@ namespace Omogi
                 d = j.TryGetValue("topicCorrect", out x) ? x as IDictionary<string, object> : null;
                 if (d != null) foreach (var kv in d) topicCorrect[kv.Key] = Convert.ToInt32(kv.Value);
             }
-            catch (Exception e) { Log.Write("wardrobe.json 을 읽지 못함: " + e.Message); }
+            catch (Exception e) { SafeFile.Failed(FilePath); Log.Write("wardrobe.json 을 읽지 못함: " + e.Message); }
         }
 
         static void Load() { if (!loaded) Reload(); }
@@ -105,7 +106,7 @@ namespace Omogi
                     { "minis", minis }, { "day", day }, { "dayCount", dayCount }, { "cday", correctDay }, { "ccount", correctCount },
                     { "owned", owned.OrderBy(s => s).ToList() }, { "worn", worn }, { "topicCorrect", topicCorrect },
                 };
-                File.WriteAllText(FilePath, Json.Write(j), new UTF8Encoding(false));
+                SafeFile.Write(FilePath, Json.Write(j));
             }
             catch (Exception e) { Log.Write("wardrobe.json 을 쓰지 못함: " + e.Message); }
             if (Changed != null) Changed();

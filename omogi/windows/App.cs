@@ -1151,6 +1151,24 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         Wardrobe.Reload();
                         check("다시 읽어도 그대로", Wardrobe.WornRows.SequenceEqual(new[] { 0, 2, 5 }) && Wardrobe.Owns("straw") && Wardrobe.Owns("badge4")
                             && Wardrobe.CorrectToday == correctBefore + Wardrobe.MedalGoal);
+                        // 기록 파일이 깨져 있으면: 0 에서 다시 시작하더라도, 덮어쓰기 전에 깨진 파일을 옆에 남긴다.
+                        {
+                            string wpath = Path.Combine(Config.Dir, "wardrobe.json");
+                            byte[] good = File.ReadAllBytes(wpath);
+                            string kept = SafeFile.KeptName(wpath);
+                            if (File.Exists(kept)) File.Delete(kept);
+                            File.WriteAllText(wpath, "{\"minis\": 12, \"owned\": [\"scarf\"");      // 쓰다 만 파일
+                            Wardrobe.Reload();
+                            bool startedEmpty = Wardrobe.Minis == 0;
+                            Wardrobe.Earn(1);
+                            check("깨진 옷장 파일: 덮어쓰기 전에 옆에 남김 (" + Path.GetFileName(kept) + "), 새 파일은 올바름",
+                                startedEmpty && File.Exists(kept) && File.ReadAllText(kept).StartsWith("{\"minis\": 12")
+                                && Json.Parse(File.ReadAllText(wpath)) != null && !File.Exists(wpath + ".tmp"));
+                            File.WriteAllBytes(wpath, good);
+                            File.Delete(kept);
+                            Wardrobe.Reload();
+                            check("되돌린 옷장 파일 다시 읽기", Wardrobe.Owns("straw") && Wardrobe.WornRows.SequenceEqual(new[] { 0, 2, 5 }));
+                        }
                         check("서버에 올릴 옷 이름 " + Wardrobe.WornNames, Wardrobe.WornNames == "scarf,glasses,gradcap"
                             && Wardrobe.RowsForNames("scarf,xx,badge4,crown").SequenceEqual(new[] { 0, 12, 6 }));
                         Wardrobe.ToggleWear("badge4");

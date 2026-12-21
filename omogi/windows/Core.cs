@@ -112,9 +112,10 @@ namespace Omogi
             data = new Dictionary<string, object>();
             try
             {
-                if (File.Exists(FilePath)) data = Json.Parse(File.ReadAllText(FilePath, Encoding.UTF8));
+                string text = SafeFile.Read(FilePath);
+                if (text != null) data = Json.Parse(text);
             }
-            catch (Exception e) { Log.Write("settings.json 을 읽지 못함: " + e.Message); }
+            catch (Exception e) { SafeFile.Failed(FilePath); Log.Write("settings.json 을 읽지 못함: " + e.Message); }
         }
 
         public static bool Get(string key, bool fallback)
@@ -129,7 +130,7 @@ namespace Omogi
         {
             Load();
             data[key] = value;
-            try { File.WriteAllText(FilePath, Json.Write(data), new UTF8Encoding(false)); }
+            try { SafeFile.Write(FilePath, Json.Write(data)); }
             catch (Exception e) { Log.Write("settings.json 을 쓰지 못함: " + e.Message); }
         }
 
@@ -140,6 +141,56 @@ namespace Omogi
         public static bool Welcomed { get { return Get("welcomed", false); } set { Set("welcomed", value); } }
         /// 새 버전이 나왔는지 하루에 한 번 알아본다 (알리기만 하고, 알아서 깔지는 않는다).
         public static bool UpdateAutoCheck { get { return Get("update.autoCheck", true); } set { Set("update.autoCheck", value); } }
+    }
+
+    // 기록 파일(옷장, 공부 시간, 문제 기록, 설정)을 읽고 쓴다.
+    // 쓰다가 꺼져도 예전 파일이 깨지지 않게 옆에 쓴 뒤 바꿔 놓고,
+    // 파일이 있는데 읽지 못했으면(잠깐 잠겼거나 깨졌으면) 다음 저장이 그 파일을 덮어쓰기 전에 옆에 복사해 둔다.
+    static class SafeFile
+    {
+        static readonly HashSet<string> unreadable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// 파일 내용을 읽는다. 없으면 null. 잠깐 잠긴 경우를 위해 세 번까지 해 보고, 그래도 안 되면 예외를 그대로 던진다.
+        public static string Read(string path)
+        {
+            for (int i = 0; ; i++)
+            {
+                try
+                {
+                    if (!File.Exists(path)) return null;
+                    return File.ReadAllText(path, Encoding.UTF8);
+                }
+                catch (IOException) when (i < 2) { System.Threading.Thread.Sleep(80); }
+            }
+        }
+
+        /// 읽기(또는 해석)에 실패했다고 알린다. 다음 Write 가 덮어쓰기 전에 그 파일을 옆에 남긴다.
+        public static void Failed(string path)
+        {
+            lock (unreadable) unreadable.Add(path);
+        }
+
+        /// 남겨 둔 복사본 이름 (자체 점검용)
+        public static string KeptName(string path) { return path + ".unreadable"; }
+
+        public static void Write(string path, string text)
+        {
+            bool keep;
+            lock (unreadable) keep = unreadable.Remove(path);
+            if (keep)
+            {
+                try
+                {
+                    if (File.Exists(path))
+                    {
+                        File.Copy(path, KeptName(path), true);
+                        Log.Write("기록 파일을 읽지 못해 덮어쓰기 전에 남겨 둠: " + Path.GetFileName(KeptName(path)));
+                    }
+                }
+                catch (Exception e) { Log.Write("읽지 못한 기록 파일을 남기지 못함 (" + e.GetType().Name + ")"); }
+            }
+            LetterFiles.WriteAtomic(path, new UTF8Encoding(false).GetBytes(text));
+        }
     }
 
     static class Json

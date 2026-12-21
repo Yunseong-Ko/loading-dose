@@ -226,8 +226,9 @@ namespace Omogi
         {
             try
             {
-                if (!File.Exists(StateFile)) return;
-                var j = Json.Parse(File.ReadAllText(StateFile, Encoding.UTF8));
+                string text = SafeFile.Read(StateFile);
+                if (text == null) return;
+                var j = Json.Parse(text);
                 var off = Json.Strings(j, "packOff");
                 if (off != null) PackOff = new HashSet<string>(off);
                 object o;
@@ -266,7 +267,7 @@ namespace Omogi
                     }
                 }
             }
-            catch (Exception e) { Log.Write("state.json 을 읽지 못함: " + e.Message); }
+            catch (Exception e) { SafeFile.Failed(StateFile); Log.Write("state.json 을 읽지 못함: " + e.Message); }
         }
 
         public void SaveState()
@@ -282,7 +283,7 @@ namespace Omogi
                     { "stats", stats },
                     { "dayLog", DayLog },
                 };
-                File.WriteAllText(StateFile, Json.Write(j), Encoding.UTF8);
+                SafeFile.Write(StateFile, Json.Write(j));
             }
             catch (Exception e) { Log.Write("state.json 을 쓰지 못함: " + e.Message); }
         }
