@@ -110,9 +110,26 @@ namespace Omogi
             if (!Visible) Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             KeepOnScreen();
+            LogDpi("창 열기");
             Activate();
             try { next.DidShow(); }
             catch (Exception e) { Log.Write("화면을 연 뒤 처리 실패 (" + id + "): " + e.Message); }
+        }
+
+        string lastDpi;
+        // 창이 놓인 모니터의 배율이 앱 배율과 다르면 진단 기록에 남긴다 (같은 내용은 한 번만).
+        void LogDpi(string why)
+        {
+            string line = Dpi.Describe(this);
+            if (line == lastDpi) return;
+            lastDpi = line;
+            Log.Write("창 배율 (" + why + "): " + line);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == 0x02E0 /* WM_DPICHANGED */) { lastDpi = null; LogDpi("모니터 배율 바뀜"); }
         }
 
         // 보이는 화면이 제 높이를 바꾸면(탭을 바꿨을 때, 친구가 늘었을 때…) 창도 따라간다.

@@ -432,6 +432,26 @@ namespace Omogi
             }
         }
         public static void Force(float value) { k = value; }      // 자체 점검용: 다른 배율을 흉내 낸다
+
+        [DllImport("user32.dll")]
+        static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        /// 이 창이 놓인 모니터의 배율 (Windows 10 1607 이전이면 0).
+        public static float WindowK(Control c)
+        {
+            try { return c != null && c.IsHandleCreated ? GetDpiForWindow(c.Handle) / 96f : 0f; }
+            catch { return 0f; }
+        }
+
+        /// 진단 기록용 한 줄: 창이 놓인 모니터의 배율과 앱이 쓰는 배율이 다르면 글자와 칸이 어긋날 수 있다.
+        public static string Describe(Control c)
+        {
+            float w = WindowK(c);
+            string screens = "";
+            try { screens = string.Join(", ", Screen.AllScreens.Select(sc => sc.Bounds.Width + "x" + sc.Bounds.Height + (sc.Primary ? "(주)" : ""))); } catch { }
+            return "앱 배율 " + (int)Math.Round(K * 100) + "%, 창이 놓인 모니터 배율 " + (w > 0 ? (int)Math.Round(w * 100) + "%" : "알 수 없음")
+                + ", 모니터 " + screens + (w > 0 && Math.Abs(w - K) > 0.01f ? " — 배율이 달라 어긋날 수 있음" : "");
+        }
         /// 자체 점검용: 화면의 작업 영역을 이 크기인 것으로 친다 (작은 노트북 화면을 흉내 낸다).
         public static Rectangle? TestArea;
         public static int S(int v) { return (int)Math.Round(v * K); }
@@ -1094,6 +1114,9 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                             && !s.TogglesOverlap && s.ToggleCount == app.Toggles.Count
                             && s.CheckButton != null && s.CheckButton.Text == "업데이트 확인" && s.CheckButton.Enabled && !s.CheckButton.Primary);
                         check("창은 하나: 화면을 바꿔도 같은 창", app.Hub == hub && hub.ShownPage == s && !hp.Visible);
+                        string dpiLine = Dpi.Describe(hub);
+                        note("배율 진단: " + dpiLine);
+                        check("배율 진단 한 줄을 만들 수 있음", dpiLine.StartsWith("앱 배율 ") && Dpi.WindowK(hub) > 0);
                         // 옷장: 사고, 입히고, 화면을 찍는다.
                         check("옷 그림 줄 수: 옷 8 + 배지 " + Wardrobe.Badges.Length + " + 새 옷 5 = " + app.Pet.WearCount,
                             app.Pet.WearCount == 8 + Wardrobe.Badges.Length + 5 && app.Pet.WearCount == Wardrobe.SheetRows);
