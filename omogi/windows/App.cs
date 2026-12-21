@@ -1169,6 +1169,17 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                             Wardrobe.Reload();
                             check("되돌린 옷장 파일 다시 읽기", Wardrobe.Owns("straw") && Wardrobe.WornRows.SequenceEqual(new[] { 0, 2, 5 }));
                         }
+                        // 편지 파일도 같은 길로 쓴다: 읽지 못한 편지 파일은 덮어쓰기 전에 옆에 남는다 (서버에서는 이미 지운 편지라 되찾을 곳이 없다).
+                        {
+                            string lpath = Path.Combine(Config.Dir, "letters-selftest.json");
+                            File.WriteAllText(lpath, "{\"inbox\": [{\"id\": \"A\"");
+                            SafeFile.Failed(lpath);
+                            LetterFiles.WriteJson(lpath, new Dictionary<string, object> { { "inbox", new List<object>() } });
+                            string lkept = SafeFile.KeptName(lpath);
+                            check("깨진 편지 파일: 덮어쓰기 전에 옆에 남김", File.Exists(lkept) && File.ReadAllText(lkept).StartsWith("{\"inbox\": [{\"id\"")
+                                && Json.Parse(File.ReadAllText(lpath)) != null);
+                            File.Delete(lpath); File.Delete(lkept);
+                        }
                         // 날이 바뀌면: 어제 상한(150)을 다 채웠어도 오늘은 다시 받고, 오늘 맞힌 수도 0 에서 시작한다. 모은 꼬마 뱁새는 그대로.
                         {
                             string wpath = Path.Combine(Config.Dir, "wardrobe.json");

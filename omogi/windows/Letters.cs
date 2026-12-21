@@ -108,7 +108,7 @@ namespace Omogi
 
         public static void WriteJson(string path, object value)
         {
-            try { WriteAtomic(path, new UTF8Encoding(false).GetBytes(Json.Write(value))); }
+            try { SafeFile.Write(path, Json.Write(value)); }      // 읽지 못했던 파일이면 덮어쓰기 전에 옆에 남긴다
             catch (Exception e) { Log.Write("편지: 파일을 쓰지 못함 (" + e.GetType().Name + ")"); }
         }
     }
@@ -583,8 +583,9 @@ namespace Omogi
             var list = new List<Item>();
             try
             {
-                if (!File.Exists(FilePath)) return list;
-                foreach (var j in LetterFiles.Rows(Json.ParseAny(File.ReadAllText(FilePath, Encoding.UTF8))))
+                string text = SafeFile.Read(FilePath);
+                if (text == null) return list;
+                foreach (var j in LetterFiles.Rows(Json.ParseAny(text)))
                 {
                     string id = LetterFiles.Text(j, "id");
                     byte[] env = LetterFiles.Base64(LetterFiles.Text(j, "envelope"));
@@ -593,7 +594,7 @@ namespace Omogi
                     list.Add(new Item { Id = id, FromName = LetterFiles.Text(j, "fromName") ?? "나", Envelope = env, DeliverAt = at, Lost = LetterFiles.Flag(j, "lost") });
                 }
             }
-            catch (Exception e) { Log.Write("편지: practice-post.json 을 읽지 못함 (" + e.GetType().Name + ")"); }
+            catch (Exception e) { SafeFile.Failed(FilePath); Log.Write("편지: practice-post.json 을 읽지 못함 (" + e.GetType().Name + ")"); }
             return list;
         }
 
@@ -722,8 +723,9 @@ namespace Omogi
         {
             try
             {
-                if (!File.Exists(FilePath)) return;
-                var j = Json.Parse(File.ReadAllText(FilePath, Encoding.UTF8));
+                string text = SafeFile.Read(FilePath);
+                if (text == null) return;
+                var j = Json.Parse(text);
                 object o;
                 DateTime at;
                 foreach (var r in LetterFiles.Rows(j.TryGetValue("inbox", out o) ? o : null))
@@ -748,7 +750,7 @@ namespace Omogi
                 if (p != null && LetterFiles.Text(p, "code") != null)
                     profile = new ProfileInfo { Code = LetterFiles.Text(p, "code"), Name = LetterFiles.Text(p, "name") ?? "", Handle = LetterFiles.Text(p, "handle") };
             }
-            catch (Exception e) { Log.Write("편지: letters.json 을 읽지 못함 (" + e.GetType().Name + ")"); }
+            catch (Exception e) { SafeFile.Failed(FilePath); Log.Write("편지: letters.json 을 읽지 못함 (" + e.GetType().Name + ")"); }
         }
 
         void Save()
