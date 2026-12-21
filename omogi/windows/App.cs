@@ -1169,6 +1169,19 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                             Wardrobe.Reload();
                             check("되돌린 옷장 파일 다시 읽기", Wardrobe.Owns("straw") && Wardrobe.WornRows.SequenceEqual(new[] { 0, 2, 5 }));
                         }
+                        // 날이 바뀌면: 어제 상한(150)을 다 채웠어도 오늘은 다시 받고, 오늘 맞힌 수도 0 에서 시작한다. 모은 꼬마 뱁새는 그대로.
+                        {
+                            string wpath = Path.Combine(Config.Dir, "wardrobe.json");
+                            byte[] good = File.ReadAllBytes(wpath);
+                            File.WriteAllText(wpath, "{\"minis\": 7, \"day\": \"2000-01-01\", \"dayCount\": " + Wardrobe.DailyCap + ", \"cday\": \"2000-01-01\", \"ccount\": 40}");
+                            Wardrobe.Reload();
+                            bool fresh = Wardrobe.EarnedToday == 0 && Wardrobe.CorrectToday == 0 && Wardrobe.Minis == 7;
+                            int got = Wardrobe.Earn(5);
+                            check("날이 바뀌면 하루 상한이 다시 참 (어제 " + Wardrobe.DailyCap + "마리 → 오늘 " + got + "마리 받음, 모은 수 " + Wardrobe.Minis + ")",
+                                fresh && got == 5 && Wardrobe.EarnedToday == 5 && Wardrobe.Minis == 12);
+                            File.WriteAllBytes(wpath, good);
+                            Wardrobe.Reload();
+                        }
                         check("서버에 올릴 옷 이름 " + Wardrobe.WornNames, Wardrobe.WornNames == "scarf,glasses,gradcap"
                             && Wardrobe.RowsForNames("scarf,xx,badge4,crown").SequenceEqual(new[] { 0, 12, 6 }));
                         Wardrobe.ToggleWear("badge4");
