@@ -57,6 +57,7 @@ final class QuizWatcher {
     init(pet: Pet) {
         self.pet = pet
         Deck.dir = supportDir          // 내 문제 파일과 Anki 카드는 Omogi 폴더에 둔다
+        Deck.reviewsOn = true
         deck = Deck()
         ui = QuizUI(deck: deck)
         ui.isLoading = { [weak self] in self?.phase != .idle }

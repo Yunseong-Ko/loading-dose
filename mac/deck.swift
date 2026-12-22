@@ -168,16 +168,101 @@ final class Deck {
     /// 날짜별로 푼 수: "yyyy-MM-dd" → [맞힘, 틀림]. 이 기록은 이 기능이 생긴 뒤부터 쌓인다.
     private(set) var dayLog: [String: [Int]] = [:]
 
+    // ── 복습 간격 · 틀린 문제 노트 · 오늘 목표 (Omogi 만 켠다. Loading Dose 는 예전 그대로 뽑는다) ──
+    static var reviewsOn = false
+    /// 단계별로 며칠 뒤에 다시 낼지. 틀리면 0단계(내일), 때가 되어 맞히면 한 단계씩 늘어난다.
+    static let reviewDays = [1, 3, 7, 14, 30, 60]
+    static let goals = [10, 20, 30, 50]
+    /// 문장 → [단계, 다시 낼 날]. 날은 2001-01-01 부터 센 날수다. 이 기능 전의 기록에는 없고, 없으면 아직 정해지지 않은 것이다.
+    private var review: [String: [Int]] = [:]
+
+    static func dayNumber(_ date: Date = Date()) -> Int {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        let start = cal.date(from: DateComponents(year: 2001, month: 1, day: 1)) ?? Date(timeIntervalSinceReferenceDate: 0)
+        return cal.dateComponents([.day], from: start, to: cal.startOfDay(for: date)).day ?? 0
+    }
+
+    /// 답한 뒤의 [단계, 다시 낼 날]. wrongBefore 는 예전에 틀린 적이 있는지 (기록이 없던 문제의 첫 단계를 정한다).
+    static func nextReview(_ prev: [Int]?, correct: Bool, wrongBefore: Bool, today: Int) -> [Int] {
+        if !correct { return [0, today + reviewDays[0]] }
+        if let p = prev, p.count == 2 {
+            if p[1] > today { return p }                       // 때가 되기 전에 맞힌 것은 간격을 늘리지 않는다
+            let step = min(max(p[0], 0) + 1, reviewDays.count - 1)
+            return [step, today + reviewDays[step]]
+        }
+        let step = wrongBefore ? 1 : 2                         // 처음부터 맞힌 문제는 일주일 뒤에
+        return [step, today + reviewDays[step]]
+    }
+
+    /// 틀린 문제 노트: 틀린 적이 있고, 아직 두 번 이어서(간격을 두고) 맞히지 못한 문제. 다시 볼 날이 가까운 순서.
+    struct WrongItem { let card: Card; let wrong: Int; let inDays: Int? }     // inDays: nil 이면 아직 날짜가 없음, 0 이면 오늘
+    var wrongNote: [WrongItem] {
+        let today = Deck.dayNumber()
+        var out: [WrongItem] = [], seen: Set<String> = []
+        for c in ownAll + builtin {
+            guard let s = stats[c.statKey], s.count >= 2, s[1] > 0, seen.insert(c.statKey).inserted else { continue }
+            if let r = review[c.statKey], r.count == 2 {
+                if r[0] < 2 { out.append(WrongItem(card: c, wrong: s[1], inDays: max(0, r[1] - today))) }
+            } else if s[0] <= s[1] {                           // 예전 기록: 순서를 모르니 맞힌 횟수가 더 많으면 뺀다
+                out.append(WrongItem(card: c, wrong: s[1], inDays: nil))
+            }
+        }
+        return out.enumerated().sorted { ($0.element.inDays ?? 9999, $0.offset) < ($1.element.inDays ?? 9999, $1.offset) }.map { $0.element }
+    }
+    /// 오늘 다시 볼 때가 된 문제 수 (켜 둔 문제 중)
+    var dueCount: Int {
+        let today = Deck.dayNumber()
+        return cards.filter { isDue($0, today) }.count
+    }
+    private func isDue(_ c: Card, _ today: Int) -> Bool {
+        guard let r = review[c.statKey], r.count == 2 else { return false }
+        return r[1] <= today
+    }
+
+    /// 하루에 풀 문제 수 (표시만 한다)
+    var dailyGoal: Int {
+        get { let g = UserDefaults.standard.integer(forKey: "dailyGoal"); return Deck.goals.contains(g) ? g : 20 }
+        set { UserDefaults.standard.set(newValue, forKey: "dailyGoal") }
+    }
+    /// 화면 확인용: 메모리에만 보기 기록을 채운다 (저장하지 않는다).
+    func debugFill() {
+        stats = [:]; review = [:]; dayLog = [:]
+        let today = Deck.dayNumber()
+        for (i, c) in builtin.prefix(12).enumerated() {
+            stats[c.statKey] = i < 7 ? [i % 2, 1 + i % 3] : [2, 0]
+            if i < 6 { review[c.statKey] = [i % 2, today + i] }
+        }
+        stats[builtin[6].statKey] = [0, 1]                     // 예전 기록처럼 날짜가 없는 것
+        for back in 0..<3 { dayLog[Deck.key(Date().addingTimeInterval(Double(-back) * 86400))] = [8, 4] }
+        day = Deck.today(); dayDone = 12
+    }
+    var doneToday: Int { rollDay(); return dayDone }
+    /// 하루도 거르지 않고 푼 날수. 오늘 아직 안 풀었으면 어제까지로 센다.
+    var dayStreak: Int { return Deck.dayStreak(dayLog, today: Date()) }
+    static func dayStreak(_ log: [String: [Int]], today: Date) -> Int {
+        var cal = Calendar(identifier: .gregorian)
+        cal.timeZone = .current
+        func solved(_ back: Int) -> Bool {
+            guard let d = cal.date(byAdding: .day, value: -back, to: today) else { return false }
+            return (log[key(d)] ?? []).reduce(0, +) > 0
+        }
+        var n = 0, back = solved(0) ? 0 : 1
+        while solved(back) { n += 1; back += 1 }
+        return n
+    }
+
     private var day = ""        // 오늘 날짜 (yyyy-MM-dd)
     private var dayDone = 0     // 오늘 푼 문제 수
     private var streak = 0      // 연속 정답
 
-    private static func today() -> String {
+    private static func today() -> String { return key(Date()) }
+    private static func key(_ date: Date) -> String {
         let f = DateFormatter()
         f.dateFormat = "yyyy-MM-dd"
         f.locale = Locale(identifier: "en_US_POSIX")      // 사용자 달력(불기·일본력 등)과 상관없이 서기 날짜로
         f.calendar = Calendar(identifier: .gregorian)
-        return f.string(from: Date())
+        return f.string(from: date)
     }
 
     private func rollDay() {
@@ -198,6 +283,7 @@ final class Deck {
         stats = (d.dictionary(forKey: "stats") as? [String: [Int]]) ?? [:]
         day = d.string(forKey: "day") ?? ""
         dayLog = (d.dictionary(forKey: "dayLog") as? [String: [Int]]) ?? [:]
+        review = (d.dictionary(forKey: "review") as? [String: [Int]]) ?? [:]
         dayDone = d.integer(forKey: "dayDone")
         streak = d.integer(forKey: "streak")
         scope = Set(d.stringArray(forKey: "scope") ?? [])
@@ -264,7 +350,17 @@ final class Deck {
         // 틀린 문제일수록 자주, 많이 맞힌 문제일수록 드물게.
         // 시험범위(Anki)에 섞어 낼 때는 내 문제에서만, 아니면 내 문제 + 기본 제공 퀴즈에서 뽑는다.
         let source = pool.isEmpty ? cards : own
-        let candidates = source.count > 1 ? source.filter { $0.q != lastQ } : source
+        var candidates = source.count > 1 ? source.filter { $0.q != lastQ } : source
+        if Deck.reviewsOn {
+            // 다시 볼 때가 된 문제가 있으면 두 번에 한 번은 그중에서 낸다. 때가 안 된 문제는 다른 문제가 남아 있는 한 내지 않는다.
+            let today = Deck.dayNumber()
+            let due = candidates.filter { isDue($0, today) }
+            if !due.isEmpty && Bool.random() { candidates = due }
+            else {
+                let free = candidates.filter { review[$0.statKey] == nil || isDue($0, today) }
+                if !free.isEmpty { candidates = free }
+            }
+        }
         let weights = candidates.map { c -> Double in
             let s = stats[c.statKey] ?? [0, 0]
             return max(0.25, 1 + 2 * Double(s[1]) - 0.5 * Double(s[0]))
@@ -297,6 +393,10 @@ final class Deck {
 
     func record(_ c: Card, correct: Bool) {
         var s = stats[c.statKey] ?? [0, 0]
+        if Deck.reviewsOn && c.cloze == nil {
+            review[c.statKey] = Deck.nextReview(review[c.statKey], correct: correct, wrongBefore: s[1] > 0, today: Deck.dayNumber())
+            UserDefaults.standard.set(review, forKey: "review")
+        }
         s[correct ? 0 : 1] += 1
         stats[c.statKey] = s
         rollDay()

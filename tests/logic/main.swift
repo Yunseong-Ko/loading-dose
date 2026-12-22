@@ -45,6 +45,43 @@ var repeated = false
 for _ in 0..<300 { let c = deck.pick(); if c.q == last { repeated = true }; last = c.q }
 check("같은 문제를 바로 다시 내지 않음", !repeated)
 
+// ── 복습 간격 · 틀린 문제 노트 · 목표 ──
+check("Loading Dose 처럼 꺼 두면 복습 기록을 만들지 않음", defaults.object(forKey: "review") == nil)
+Deck.reviewsOn = true
+let n0 = Deck.dayNumber()
+func next(_ prev: [Int]?, _ ok: Bool, _ before: Bool = false) -> [Int] { return Deck.nextReview(prev, correct: ok, wrongBefore: before, today: 100) }
+check("간격: 틀리면 내일", next(nil, false) == [0, 101] && next([4, 90], false) == [0, 101] && next([4, 200], false) == [0, 101])
+check("간격: 맞히면 1→3→7→14→30→60일", next([0, 100], true) == [1, 103] && next([1, 100], true) == [2, 107] && next([2, 99], true) == [3, 114] && next([3, 1], true) == [4, 130] && next([4, 100], true) == [5, 160] && next([5, 100], true) == [5, 160])
+check("간격: 때가 되기 전에 맞힌 것은 그대로", next([1, 102], true) == [1, 102])
+check("간격: 첫 답", next(nil, true) == [2, 107] && next(nil, true, true) == [1, 103])
+// 위에서 만든 기록: known[0] = [4,1], known[1] = [0,3], 둘 다 복습 날짜가 없는 예전 기록
+let d2 = Deck()
+check("예전 기록만 있어도 노트가 나옴 (맞힌 횟수가 더 많은 것은 빠짐)", d2.wrongNote.map { $0.card.q } == [known[1].q] && d2.wrongNote[0].inDays == nil && d2.wrongNote[0].wrong == 3)
+check("예전 기록은 아직 때가 된 문제가 아님", d2.dueCount == 0)
+d2.record(known[0], correct: false)
+check("틀리면 노트에 들어가고 내일 다시", d2.wrongNote.count == 2 && d2.wrongNote[0].card.q == known[0].q && d2.wrongNote[0].inDays == 1)
+check("복습 기록이 저장되고 예전 기록 모양은 그대로", (defaults.dictionary(forKey: "review") as? [String: [Int]] ?? [:]) == [known[0].q: [0, n0 + 1]] && (defaults.dictionary(forKey: "stats") as? [String: [Int]] ?? [:])[known[0].q] ?? [] == [4, 2])
+check("때가 안 된 문제는 내지 않음", { for _ in 0..<500 { if d2.pick().q == known[0].q { return false } }; return true }())
+defaults.set([known[0].q: [0, n0]], forKey: "review")
+let d3 = Deck()
+var hits = 0
+for _ in 0..<400 { if d3.pick().q == known[0].q { hits += 1 } }
+check("때가 된 문제는 자주 나옴 (400번 중 \(hits))", d3.dueCount == 1 && hits > 80 && hits < 200)
+d3.record(known[0], correct: true)
+check("한 번 맞히면 3일 뒤, 아직 노트에 남음", d3.wrongNote.first { $0.card.q == known[0].q }?.inDays == 3)
+defaults.set([known[0].q: [1, n0]], forKey: "review")
+let d4 = Deck()
+d4.record(known[0], correct: true)
+check("간격을 두고 두 번 맞히면 노트에서 빠짐", !d4.wrongNote.contains { $0.card.q == known[0].q })
+func ago(_ n: Int) -> String {
+    let f = DateFormatter(); f.dateFormat = "yyyy-MM-dd"; f.locale = Locale(identifier: "en_US_POSIX"); f.calendar = Calendar(identifier: .gregorian)
+    return f.string(from: Calendar.current.date(byAdding: .day, value: -n, to: Date())!)
+}
+check("연속 기록: 오늘 포함 3일", Deck.dayStreak([ago(0): [1, 0], ago(1): [0, 1], ago(2): [2, 2], ago(4): [1, 1]], today: Date()) == 3)
+check("연속 기록: 오늘 아직이면 어제까지", Deck.dayStreak([ago(1): [0, 1], ago(2): [2, 2]], today: Date()) == 2)
+check("연속 기록: 하루 거르면 0", Deck.dayStreak([ago(2): [1, 0]], today: Date()) == 0 && Deck.dayStreak([:], today: Date()) == 0)
+check("목표: 처음에는 20, 바꾸면 저장됨", d4.dailyGoal == 20 && { d4.dailyGoal = 50; return Deck().dailyGoal == 50 }())
+
 // ── 보상 ──
 let wd = Wardrobe.shared
 for _ in 0..<4 { wd.answered(correct: true, topic: "해부학", selfGraded: false, popped: true) }

@@ -220,6 +220,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             check("공부 시작 → 공부 중", Study.shared.studying)
             Study.shared.stop()
             check("공부 끝", !Study.shared.studying && Study.shared.secondsToday >= studied)
+            quiz.deck.debugFill()
             wireHub()
             Hub.shared.open(.village)
             villageWindow.debugFill([
@@ -241,6 +242,9 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.wardrobeWindow.debugTab(1); self.statsWindow.debugTab(1)
                 Hub.shared.snapshot(.wardrobe, to: dir.appendingPathComponent("page-wardrobe-badges.png"))
                 Hub.shared.snapshot(.stats, to: dir.appendingPathComponent("page-stats-days.png"))
+                self.statsWindow.debugTab(2)
+                Hub.shared.snapshot(.stats, to: dir.appendingPathComponent("page-stats-wrong.png"))
+                check("틀린 문제 노트 \(self.quiz.deck.wrongNote.count)개, 오늘 다시 볼 \(self.quiz.deck.dueCount)개, \(self.goalLine)", self.quiz.deck.wrongNote.count == 7 && self.quiz.deck.dayStreak == 3)
                 wd.toggleWear("gradcap")
                 check("벗기", wd.wornRows == [0, 2])
                 try? out.joined(separator: "\n").write(to: dir.appendingPathComponent("wardrobe-result.txt"), atomically: true, encoding: .utf8)
@@ -350,6 +354,11 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     func refreshWindow() {
         if Hub.shared.isShowing(.home) { homePage.render(); Hub.shared.layout() }
         else if Hub.shared.isShowing(.settings) { settingsWindow.refresh(); Hub.shared.layout() }
+    }
+    /// 홈의 "오늘" 옆에 붙는 한 줄: 푼 문제 / 하루 목표, 며칠째 이어서 풀었는지
+    var goalLine: String {
+        let d = quiz.deck, run = d.dayStreak
+        return "푼 문제 \(d.doneToday) / \(d.dailyGoal)" + (run > 0 ? " · \(run)일 연속" : "")
     }
     @objc func toggleStudy() { if Study.shared.studying { Study.shared.stop() } else { Study.shared.start() } }
 
