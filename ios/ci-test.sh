@@ -3,6 +3,9 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 bash gen.sh
+# 검사가 남기는 화면 그림을 모을 곳 (TEST_RUNNER_ 가 붙은 변수는 시뮬레이터 안으로 전해진다)
+mkdir -p build/shots
+export TEST_RUNNER_OMOGI_SHOTS="$PWD/build/shots"
 ID=$(xcrun simctl list devices available -j | python3 -c "
 import json, sys
 all = json.load(sys.stdin)['devices']

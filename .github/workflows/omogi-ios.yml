@@ -34,3 +34,8 @@ jobs:
         run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
       - name: Simulator tests
         run: bash ios/ci-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-pages
+          path: ios/build/shots
