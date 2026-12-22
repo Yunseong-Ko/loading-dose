@@ -24,3 +24,13 @@ jobs:
       - uses: actions/checkout@v4
       - name: Shared record file and current question
         run: bash tests/ios-logic/run.sh
+
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Simulator tests
+        run: bash ios/ci-test.sh
