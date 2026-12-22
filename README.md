@@ -65,7 +65,8 @@ mac/build.sh
 manifest.json, content.js, cards.js, options.*   크롬 확장
 pack.js                                          기본 제공 퀴즈 (packs/kmle.txt 에서 생성)
 mac/main.swift, mac/build.sh                     Mac 앱 (AppKit, 외부 의존성 없음)
-mac/quiz.swift                                   문항·카드 화면·로딩 감지 (Loading Dose 와 Omogi 공용)
+mac/quiz.swift                                   카드 화면·로딩 감지 (Loading Dose 와 Omogi 공용)
+mac/deck.swift                                   문항·고르기·기록 (화면 없음, 공용)
 omogi/                                           Omogi — 따로 나온 펫 앱 (아래 설명)
 packs/kmle.txt                                   기본 제공 퀴즈 원본
 packs/parts/                                     과목별 문항 파일

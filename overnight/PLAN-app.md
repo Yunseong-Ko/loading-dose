@@ -15,4 +15,4 @@
 main Push, PR 합치기, 릴리스, update.json, Supabase 실행, 기존 게임 수치·디자인 변경, 게시·업로드. 비밀 정보는 문서에 옮기지 않음.
 
 ## 로그
-- 11:57 · A1. Apple 심사 지침(2026-10-16판) 등 원문 직접 확인, docs/app-launch.md 작성
+- 11:55 · A1. Apple 심사 지침(2026-10-16판) 등 원문 직접 확인, docs/app-launch.md 작성
