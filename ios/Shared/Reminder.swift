@@ -48,7 +48,7 @@ enum Reminder {
             c.body = text
             c.sound = .default
             let when = cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-            center.add(UNNotificationRequest(identifier: "omogi.day.\(i)", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
+            center.add(UNNotificationRequest(identifier: "omogi.day.\(i)", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)), withCompletionHandler: nil)
         }
         _ = await center.pendingNotificationRequests()     // 위젯 프로그램이 멈추기 전에 다 보내지게
     }
