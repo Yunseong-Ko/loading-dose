@@ -29,7 +29,7 @@ Severe AA 환자가 젊고 HLA 일치 형제가 있으면 1차 치료는 면역�
 철분제 치료에 반응하지 않는 철결핍빈혈의 가장 흔한 원인은 복약 불순응이다. | O | 그다음으로 지속되는 출혈 부위를 의심한다.
 철결핍빈혈은 소구성 저색소성 빈혈이며 RDW 가 감소한다. | X | RDW 는 증가한다. Thalassemia 와의 감별점 중 하나다.
 Mixing test 에서 연장된 aPTT 가 교정되지 않으면 응고인자 억제물질을 의심한다. | O | 교정되면 응고인자 결핍이다. 비타민 K 결핍도 교정된다.
-Dabigatran 에 의한 출혈의 해독제는 andexanet alfa 이다. | X | Idarucizumab 이다. Andexanet alfa 는 factor Xa 억제제의 해독제다.
+Dabigatran 에 의한 출혈의 해독제는 andexanet alfa 이다. | X | Idarucizumab 이다. Andexanet alfa 는 factor Xa 억제제의 해독제이며 미국에서는 2025년 12월에 판매가 끝났다.
 분열적혈구가 보이는 환자에서 PT와 aPTT 가 연장되어 있으면 DIC 보다 TTP 를 시사한다. | X | TTP/HUS 는 PT, aPTT 가 정상이다. 연장되면 DIC 를 시사한다.
 von Willebrand disease 의 1차 치료는 desmopressin(DDAVP) 이다. | O | 투여 후 저나트륨혈증 예방을 위해 24시간 수분을 제한한다.
 vWF 가 전혀 없는 type 3 vWD 에도 desmopressin 이 효과적이다. | X | DDAVP 는 저장된 vWF 를 방출시키므로 효과가 없다. vWF/factor VIII 제제를 쓴다.

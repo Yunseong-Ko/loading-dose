@@ -59,7 +59,7 @@ Klebsiella pneumoniae 간농양 환자에서는 전이성 감염인 안내염 �
 HBsAg 음성, anti-HBc 음성, anti-HBs 양성인 사람은 과거 B형 간염에 걸렸다가 회복된 상태이다. | X | 예방접종에 의한 면역이다. 자연 감염 후 회복이면 anti-HBc(IgG)도 양성이다.
 급성 B형 간염의 window period에 양성으로 나오는 표지자는 IgM anti-HBc이다. | O | HBsAg는 이미 소실되고 anti-HBs는 아직 나타나지 않은 시기다.
 Acetaminophen 과량 복용에 의한 간손상의 해독제는 N-acetylcysteine이다. | O | acetaminophen은 용량 의존적 직접 독성으로 급성 간부전을 일으킨다.
-HBeAg 양성이고 HBV DNA가 매우 높지만 ALT가 정상인 면역관용기 만성 B형 간염은 즉시 항바이러스제를 쓴다. | X | 면역관용기는 간의 면역반응이 없어 치료 대상이 아니며 경과관찰한다.
+HBV DNA가 8 log10 IU/mL를 넘는 25세 만성 B형 간염 환자는 ALT가 정상이고 간섬유화가 없어도 즉시 항바이러스제를 쓴다. | X | 30세 초과, ALT 상승, 유의한 간섬유화 중 하나라도 있으면 치료를 고려하고, 없으면 경과관찰한다(대한간학회 2026).
 임신 중인 만성 B형 간염 환자에게 항바이러스제가 필요하면 tenofovir를 선택한다. | O | 임신 중 안전성이 확인된 경구 항바이러스제다.
 비대상성 간경변을 동반한 만성 C형 간염에는 glecaprevir/pibrentasvir를 쓴다. | X | protease inhibitor 포함 요법은 금기이며 sofosbuvir/velpatasvir를 쓴다.
 만성 C형 간염은 HCV RNA가 양성이면 ALT 수치와 관계없이 DAA 치료 대상이다. | O | DAA로 95% 이상 완치되므로 HCV RNA 양성인 모든 환자를 치료한다.
