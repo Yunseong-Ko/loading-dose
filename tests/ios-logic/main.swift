@@ -1,0 +1,121 @@
+// iPhone 앱과 위젯이 같이 쓰는 것의 검사: 기록 파일(ios/Shared/FileStore.swift), 지금 문제(ios/Shared/QuizSession.swift).
+// 실행: tests/ios-logic/run.sh (macOS). 임시 폴더에만 쓴다.
+import Foundation
+
+let fm = FileManager.default
+let args = CommandLine.arguments
+
+// 두 프로그램이 동시에 쓰는 검사에서 자기 자신을 이 모양으로 띄운다: --hammer <폴더> <번호>
+if args.count == 4 && args[1] == "--hammer" {
+    let s = QuizSession(folder: URL(fileURLWithPath: args[2], isDirectory: true))
+    var missed = 0
+    for i in 0..<200 { if !s.edit({ d, _ in d.record(d.cards[(Int(args[3])! * 200 + i) % d.cards.count], correct: i % 2 == 0) }) { missed += 1 } }
+    exit(missed == 0 ? 0 : 1)
+}
+
+var failed = 0
+func check(_ name: String, _ ok: Bool) {
+    print((ok ? "PASS " : "FAIL ") + name)
+    if !ok { failed += 1 }
+}
+let root = URL(fileURLWithPath: args[1], isDirectory: true)
+func folder(_ name: String) -> URL { return root.appendingPathComponent("data-" + name, isDirectory: true) }
+func records(_ name: String) -> URL { return folder(name).appendingPathComponent("records.plist") }
+func started(_ name: String) -> QuizSession { let s = QuizSession(folder: folder(name)); _ = s.acceptNotice(); return s }
+/// 지금 문제에 답하고 다음 문제로 넘어간다.
+@discardableResult func solve(_ s: QuizSession, right: Bool = true, place: Place = .app) -> QuizSnapshot {
+    let q = s.current()
+    let a = s.answer(right ? q.answer : !q.answer, ticket: q.ticket, place: place)
+    _ = s.next(ticket: a.ticket)
+    return a
+}
+
+// ── 지금 문제 ──
+let s = QuizSession(folder: folder("a"))
+check("안내 전에는 문제가 안 나옴", s.current().mode == .needsNotice && s.answer(true, ticket: "", place: .app).mode == .needsNotice)
+let q1 = s.acceptNotice()
+check("같은 문제가 계속 보임", s.current() == q1 && q1.mode == .question && !q1.q.isEmpty && !q1.topic.isEmpty)
+let r1 = s.answer(q1.answer, ticket: q1.ticket, place: .widget)
+check("맞힘", r1.mode == .answered(correct: true) && r1.earned == 1 && r1.doneToday == 1 && r1.q == q1.q)
+check("두 번 눌러도 한 번", s.answer(!q1.answer, ticket: q1.ticket, place: .app) == r1)
+let q2 = s.next(ticket: r1.ticket)
+check("답하면 다음 문제로", q2.mode == .question && q2.ticket != r1.ticket && q2.q != r1.q)
+check("답하기 전에는 못 넘김", s.next(ticket: q2.ticket) == q2)
+check("옛 화면의 버튼은 무시", s.answer(true, ticket: r1.ticket, place: .widget) == q2 && s.next(ticket: r1.ticket) == q2)
+check("위젯과 앱을 나눠 셈", s.placeLog() == [Wardrobe.today(): [1, 0]])
+let reopened = QuizSession(folder: folder("a"))
+check("껐다 켜도 같은 문제", reopened.current() == q2)
+let r2 = reopened.answer(!q2.answer, ticket: q2.ticket, place: .app)
+check("틀림", r2.mode == .answered(correct: false) && r2.earned == 0 && s.current() == r2 && s.placeLog() == [Wardrobe.today(): [1, 1]])
+check("자정이 지나면 오늘 푼 수만 0", { var m = r2; m.doneToday = 0; return r2.doneToday == 2 && r2.afterMidnight() == m }())
+check("고르기 화면의 예시", QuizSnapshot.sample.mode == .question && QuizSnapshot.sample.q == defaultCards[1].q && QuizSnapshot.sample.doneToday == 7 && QuizSnapshot.sample.goal == 20)
+
+// ── 5연속 ──
+var five = started("five")
+for _ in 0..<3 { solve(five, place: .widget) }
+five = QuizSession(folder: folder("five"))
+solve(five)
+let fifth = solve(five)
+check("5연속은 바로 10마리 (중간에 새로 열어도)", fifth.earned == 11 && Wardrobe.shared.minis == 15)
+
+// ── 떠 있던 문제가 없어짐 ──
+let old = five.current()
+_ = five.edit { d, _ in d.togglePack(old.topic) }
+let changed = five.current()
+check("과목을 끄면 새 문제, 기록은 그대로", changed.mode == .question && changed.q != old.q && changed.topic != old.topic && changed.doneToday == 5 && old.doneToday == 5)
+let raw = FileStore(file: records("five"))
+try! raw.transaction { raw.set(["t", "예전 판에만 있던 문장", "O", "1"], forKey: "now") }
+let gone = five.current()
+check("문장이 앱에서 빠졌으면 새 문제, 기록은 그대로", gone.mode == .question && gone.ticket != "t" && gone.doneToday == 5)
+
+// ── 못 읽는 파일 · 깨진 파일 ──
+let locked = started("locked")
+solve(locked)
+let bytes = try! Data(contentsOf: records("locked"))
+let shown = locked.current()
+chmod(records("locked").path, 0)
+check("못 읽으면 문제를 내지 않음", locked.current().mode == .unavailable && locked.answer(true, ticket: shown.ticket, place: .widget).mode == .unavailable && !locked.edit { d, _ in d.dailyGoal = 50 })
+chmod(records("locked").path, 0o600)
+check("못 읽는 파일은 덮어쓰지 않음", (try? Data(contentsOf: records("locked"))) == bytes && locked.current() == shown)
+
+let broken = started("broken")
+solve(broken); solve(broken)
+try! Data("깨짐".utf8).write(to: records("broken"))
+let recovered = broken.current()
+check("깨진 파일은 백업으로", recovered.mode != .needsNotice && recovered.doneToday == 2)
+check("되살린 뒤 계속 쌓임", solve(broken).doneToday >= 2 && QuizSession(folder: folder("broken")).current().doneToday >= 2)
+try! Data("깨짐".utf8).write(to: records("broken"))
+try! Data("깨짐".utf8).write(to: folder("broken").appendingPathComponent("records.plist.bak"))
+check("백업도 깨졌으면 옮겨 두고 새로", broken.current().mode == .needsNotice && fm.fileExists(atPath: folder("broken").appendingPathComponent("records.broken.plist").path))
+
+// ── 모두 지우기 ──
+let e = started("erase")
+for _ in 0..<3 { solve(e, right: false) }
+let offTopic = e.deck.packTopics[0].name
+_ = e.edit { d, w in w.debugGrant(60); _ = w.buy("scarf"); w.toggleWear("scarf"); d.dailyGoal = 50; if !d.packOff.contains(offTopic) { d.togglePack(offTopic) } }
+check("옷이 지금 문제에 보임", e.current().wear == [0])
+let beforeErase = e.current()
+check("모두 지우기가 됨", e.eraseAll())
+let erased = e.current()
+check("모두 지우기: 기록·꼬마 뱁새·옷", erased.doneToday == 0 && erased.wear.isEmpty && Wardrobe.shared.minis == 0 && Wardrobe.shared.owned.isEmpty && e.deck.dayLog.isEmpty && e.deck.wrongNote.isEmpty && e.placeLog().isEmpty && erased.mode == .question && erased.ticket != beforeErase.ticket)
+check("모두 지우기: 목표와 과목은 남음", erased.goal == 50 && e.deck.packOff == [offTopic])
+let left = FileStore(file: folder("erase").appendingPathComponent("records.plist.bak"))
+check("모두 지우기: 백업에도 안 남음", (try? left.transaction { left.object(forKey: "wardrobe.owned") == nil && left.object(forKey: "stats") == nil }) == true)
+
+// ── 두 프로그램이 동시에 ──
+_ = started("both")
+let two = (0..<2).map { n -> Process in
+    let p = Process()
+    p.executableURL = URL(fileURLWithPath: args[0])
+    p.arguments = ["--hammer", folder("both").path, "\(n)"]
+    try! p.run()
+    return p
+}
+two.forEach { $0.waitUntilExit() }
+let both = QuizSession(folder: folder("both"))
+_ = both.current()
+let sum = both.deck.dayLog.values.joined().reduce(0, +)
+check("앱과 위젯이 동시에 써도 하나도 안 사라짐 (\(sum)/400)", sum == 400 && both.deck.doneToday == 400 && two.allSatisfy { $0.terminationStatus == 0 })
+
+print(failed == 0 ? "ios-logic: all passed" : "ios-logic: \(failed) failed")
+exit(failed == 0 ? 0 : 1)

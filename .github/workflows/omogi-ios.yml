@@ -1,0 +1,26 @@
+name: omogi-ios
+
+on:
+  push:
+    branches: [claude/omogi-app-prep]
+    paths:
+      - 'ios/**'
+      - 'tests/ios-logic/**'
+      - 'mac/deck.swift'
+      - 'omogi/wardrobe_core.swift'
+      - 'omogi/pet/*.png'
+      - 'packs/kmle.txt'
+      - '.github/workflows/omogi-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  logic:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shared record file and current question
+        run: bash tests/ios-logic/run.sh
