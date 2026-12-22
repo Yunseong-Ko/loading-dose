@@ -2,7 +2,7 @@ name: omogi-windows
 
 on:
   push:
-    branches: [omogi-windows, main, claude/omogi-overnight]
+    branches: [omogi-windows, main, claude/omogi-overnight, claude/omogi-app-prep]
     paths:
       - 'omogi/windows/**'
       - 'omogi/pet/sprites.png'
