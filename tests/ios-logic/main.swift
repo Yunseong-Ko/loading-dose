@@ -13,9 +13,9 @@ if args.count == 4 && args[1] == "--hammer" {
     exit(Int32(min(missed, 255)))                    // 저장하지 못했다고 알려 온 횟수
 }
 
-// 쉬지 않고 쓰는 프로그램: --hog <폴더>. 5초 동안 잠그고 20ms 있다가 풀기를 되풀이한다
+// 쉬지 않고 쓰는 프로그램: --hog <폴더>. 20초 동안(검사가 끝나면 멈춘다) 잠그고 20ms 있다가 풀기를 되풀이한다
 if args.count == 3 && args[1] == "--hog" {
-    let s = FileStore(file: URL(fileURLWithPath: args[2], isDirectory: true).appendingPathComponent("records.plist")), end = Date().addingTimeInterval(5)
+    let s = FileStore(file: URL(fileURLWithPath: args[2], isDirectory: true).appendingPathComponent("records.plist")), end = Date().addingTimeInterval(20)
     while Date() < end { try? s.transaction { usleep(20_000) } }
     exit(0)
 }
@@ -117,14 +117,15 @@ do {
     try! p.run()
     usleep(500_000)
     var waits: [Double] = [], refused = 0
-    for _ in 0..<10 where p.isRunning {
+    for _ in 0..<12 where p.isRunning {
+        usleep(60_000)                               // 상대가 다시 잡을 틈을 준다 (바로 이어 쓰면 상대가 굶는다)
         let t = Date()
         if !me.edit({ d, _ in d.record(d.cards[0], correct: true) }) { refused += 1 }
         waits.append(Date().timeIntervalSince(t))
     }
     p.terminate(); p.waitUntilExit()
     print("  기다린 시간(초) \(waits.map { String(format: "%.2f", $0) }), 저장 못 한 답 \(refused)")
-    check("다른 쪽이 쉬지 않고 써도 1초 안에 저장됨", waits.count == 10 && refused == 0 && (waits.max() ?? 9) < 1)
+    check("다른 쪽이 쉬지 않고 써도 1초 안에 저장됨", waits.count == 12 && refused == 0 && (waits.max() ?? 9) < 1)
 }
 
 // ── 두 프로그램이 동시에 ── 한 번은 우연히 될 수 있어서 다섯 번 한다
