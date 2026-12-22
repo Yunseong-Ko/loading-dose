@@ -21,6 +21,28 @@ import XCTest
         XCTAssertEqual(m.snap.mode, .answered(correct: true))
         XCTAssertEqual(m.snap.doneToday, 1)
     }
+    /// 화면이 읽는 기록은 화면과 같은 스레드에서만 바뀌어야 한다. 뒤에서 몰래 다시 읽으면 앱이 죽을 수 있다.
+    func testRecordsNeverChangeBehindTheScreen() {
+        let f = folder(), m = started(f), widget = QuizSession(folder: f)
+        for round in 0..<30 {
+            m.refresh()
+            let shown = m.session.deck.dayLog
+            let q = widget.current()
+            _ = widget.answer(true, ticket: q.ticket, place: .widget)
+            _ = widget.next(ticket: q.ticket)
+            RunLoop.main.run(until: Date().addingTimeInterval(0.02))
+            guard m.session.deck.dayLog == shown else { return XCTFail("\(round)번째: 화면이 부르지 않았는데 기록이 바뀜") }
+        }
+    }
+    /// "앱을 열면 이어져요"에 멈춰 있던 위젯은 앱을 열면 바로 다시 그려져야 한다.
+    func testOpeningAppRedrawsWidget() {
+        var redraws = 0
+        let m = AppModel(session: QuizSession(folder: folder()), redrawWidgets: { redraws += 1 })
+        m.refresh()
+        XCTAssertEqual(redraws, 1)
+        m.acceptNotice()
+        XCTAssertEqual(redraws, 2)
+    }
     func testDoubleTapCountsOnce() {
         let m = started(folder())
         m.answer(true); m.answer(false)

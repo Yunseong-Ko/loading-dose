@@ -11,8 +11,11 @@ import WidgetKit
     /// 첫 실행 안내를 보여 주는 중인지
     @Published private(set) var welcoming: Bool
 
-    init(session: QuizSession = .shared) {
+    private let redrawWidgets: () -> Void
+
+    init(session: QuizSession = .shared, redrawWidgets: @escaping () -> Void = { WidgetCenter.shared.reloadAllTimelines() }) {
         self.session = session
+        self.redrawWidgets = redrawWidgets
         let s = session.current()
         snap = s
         welcoming = s.mode == .needsNotice
@@ -24,7 +27,7 @@ import WidgetKit
     }
     private func changed(_ s: QuizSnapshot) {
         show(s)
-        WidgetCenter.shared.reloadAllTimelines()
+        redrawWidgets()
         syncReminder()
     }
     private func syncReminder() {

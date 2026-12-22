@@ -15,6 +15,14 @@ import XCTest
         XCTAssertEqual(dayText("2026-12-22", log: [10, 4], places: [9, 5]), "12월 22일 · 14문제 (위젯 9 · 앱 5)")
         XCTAssertEqual(dayText("2026-01-03", log: [], places: []), "1월 3일 · 0문제")
     }
+    /// 2주 시험의 통과 기준(주 4일, 절반 넘게 위젯)을 화면 하나로 확인할 수 있어야 한다.
+    func testTwoWeekSummary() {
+        let now = ISO8601DateFormatter().date(from: "2026-12-22T12:00:00+09:00")!
+        let log = ["2026-12-22": [3, 1], "2026-12-16": [5, 0], "2026-12-15": [2, 2], "2026-12-09": [1, 0], "2026-12-08": [9, 9]]
+        let places = ["2026-12-22": [4, 0], "2026-12-16": [2, 3], "2026-12-15": [1, 3], "2026-12-09": [0, 1], "2026-12-08": [18, 0]]
+        XCTAssertEqual(weekLines(log, places, now: now), ["최근 7일 · 2일 풀었어요 (위젯 6 · 앱 3)", "그 전 7일 · 2일 풀었어요 (위젯 1 · 앱 4)"])
+        XCTAssertEqual(weekLines([:], [:], now: now), ["최근 7일 · 0일 풀었어요 (위젯 0 · 앱 0)", "그 전 7일 · 0일 풀었어요 (위젯 0 · 앱 0)"])
+    }
     func testCalendarEndsThisWeek() {
         let now = ISO8601DateFormatter().date(from: "2026-12-22T12:00:00+09:00")!      // 화요일
         let weeks = calendarWeeks(18, now: now)

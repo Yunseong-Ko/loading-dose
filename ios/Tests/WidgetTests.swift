@@ -98,7 +98,7 @@ final class WidgetTests: XCTestCase {
         s.mode = .answered(correct: false)
         XCTAssertEqual(s.headline, "틀렸어요 · 정답 X")
         XCTAssertEqual(QuizSnapshot(mode: .needsNotice).headline, "앱을 열어 안내를 확인해 주세요")
-        XCTAssertEqual(QuizSnapshot(mode: .unavailable).headline, "잠금을 풀면 이어져요")
+        XCTAssertEqual(QuizSnapshot(mode: .unavailable).headline, "앱을 열면 이어져요", "잠긴 때도, 저장하지 못한 때도 맞는 말이어야 한다")
     }
 
     /// 눈으로 볼 그림. GitHub Actions 의 ios-pages 에 담긴다.

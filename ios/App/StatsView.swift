@@ -25,6 +25,11 @@ func dayText(_ key: String, log: [Int], places: [Int]) -> String {
     return "\(day) · \(log.reduce(0, +))문제\(where_)"
 }
 
+/// 최근 7일과 그 전 7일: 며칠 풀었고 어디서 풀었는지
+func weekLines(_ log: [String: [Int]], _ places: [String: [Int]], now: Date) -> [String] {
+    return []
+}
+
 struct StatsView: View {
     @EnvironmentObject private var model: AppModel
     @State private var picked: String?
