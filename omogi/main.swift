@@ -242,6 +242,26 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                 self.wardrobeWindow.debugTab(1); self.statsWindow.debugTab(1)
                 Hub.shared.snapshot(.wardrobe, to: dir.appendingPathComponent("page-wardrobe-badges.png"))
                 Hub.shared.snapshot(.stats, to: dir.appendingPathComponent("page-stats-days.png"))
+                /// 칸 밖으로 나가거나 서로 겹치거나, 한 줄 글자가 잘린 곳을 찾는다 (없으면 nil).
+                func misplaced(_ v: NSView) -> String? {
+                    let subs = v.subviews.filter { !$0.isHidden }
+                    for (i, a) in subs.enumerated() {
+                        if !v.bounds.insetBy(dx: -1, dy: -1).contains(a.frame) { return "칸 밖 \(type(of: a)) \(a.frame) (부모 \(v.bounds.size))" }
+                        if let t = a as? NSTextField, t.lineBreakMode != .byTruncatingTail, let c = t.cell {
+                            let need = c.cellSize(forBounds: NSRect(x: 0, y: 0, width: t.frame.width, height: 1000))
+                            if need.height > t.frame.height + 2 && t.maximumNumberOfLines != 2 { return "글자가 칸보다 큼 \"\(t.stringValue)\" (필요 \(need), 칸 \(t.frame.size))" }
+                        }
+                        for b in subs[(i + 1)...] where a.frame.insetBy(dx: 1, dy: 1).intersects(b.frame.insetBy(dx: 1, dy: 1)) { return "겹침 \(a.frame) \(b.frame)" }
+                        if let bad = a is NSControl ? nil : misplaced(a) { return bad }
+                    }
+                    return nil
+                }
+                for t in 0..<3 {
+                    self.statsWindow.debugTab(t)
+                    Hub.shared.open(.stats)
+                    let bad = misplaced(self.statsWindow.pageView(.stats))
+                    check("기록 탭 \(t) 자리" + (bad.map { " — " + $0 } ?? ""), bad == nil)
+                }
                 self.statsWindow.debugTab(2)
                 Hub.shared.snapshot(.stats, to: dir.appendingPathComponent("page-stats-wrong.png"))
                 check("틀린 문제 노트 \(self.quiz.deck.wrongNote.count)개, 오늘 다시 볼 \(self.quiz.deck.dueCount)개, \(self.goalLine)", self.quiz.deck.wrongNote.count == 7 && self.quiz.deck.dayStreak == 3)
@@ -341,6 +361,7 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
     /// 창을 쓸 수 있게 화면을 내주는 곳을 이어 둔다. 켤 때 한 번 부른다.
     func wireHub() {
         Hub.shared.provider = { [unowned self] id in self.page(id) }
+        quiz.onAnswered = { [weak self] in self?.refreshWindow() }
         Hub.shared.unread = { [unowned self] in self.letters.unreadCount }
         if Wardrobe.shared.progress == nil {
             Wardrobe.shared.progress = { [unowned self] in
