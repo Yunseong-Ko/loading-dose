@@ -6,6 +6,7 @@ on:
     paths:
       - 'omogi/*.swift'
       - 'omogi/build.sh'
+      - 'packs/kmle.txt'
       - 'mac/*.swift'
       - 'mac/build.sh'
       - 'tests/logic/**'
