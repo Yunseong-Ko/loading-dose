@@ -11,7 +11,7 @@ cisplatin의 특징적 독성은 출혈성 방광염이며 mesna로 예방한다
 amiodarone은 폐섬유화, 갑상샘 기능 이상, 간독성, 각막 침착을 일으킬 수 있다. | O | 요오드를 함유한 class III 항부정맥제로 반감기가 매우 길다.
 furosemide는 원위곱슬세관의 Na-Cl 공동수송체를 억제한다. | X | 헨레고리 굵은 오름다리의 Na-K-2Cl 공동수송체를 억제한다.
 benzodiazepine은 GABA-A 수용체 Cl- 통로의 열림 지속시간을 늘린다. | X | 열림 빈도를 늘리며, 지속시간을 늘리는 것은 barbiturate이다.
-vancomycin은 펩티도글리칸 전구체의 D-Ala-D-Ala 말단에 결합해 세포벽 합성을 억제한다. | O | 빠르게 정주하면 histamine 유리로 red man 증후군이 생긴다.
+vancomycin은 펩티도글리칸 전구체의 D-Ala-D-Ala 말단에 결합해 세포벽 합성을 억제한다. | O | 빠르게 정주하면 histamine 유리로 vancomycin 주입 반응(옛 이름 red man 증후군)이 생긴다.
 phenytoin, ethanol, 고용량 aspirin은 대사 효소가 포화되어 0차 제거를 보인다. | O | 0차 제거에서는 농도와 무관하게 단위 시간당 일정량이 제거된다.
 phenylephrine은 β1 수용체 작용제로 심박수를 직접 증가시킨다. | X | α1 작용제로 혈압을 올리며 반사성 서맥을 일으킨다.
 doxorubicin의 용량 의존적 심근병증은 dexrazoxane으로 예방할 수 있다. | O | 철을 킬레이트하여 자유라디칼에 의한 심근 손상을 줄인다.
@@ -92,7 +92,7 @@ buprenorphine은 μ 수용체 부분 작용제로 천장효과가 있어 호흡 
 알코올 의존 치료제 disulfiram은 alcohol dehydrogenase를 억제한다. | X | aldehyde dehydrogenase를 억제해 acetaldehyde가 쌓여 불쾌 반응이 생긴다.
 감염으로 산성화된 염증 조직에서는 국소마취제의 효과가 떨어진다. | O | 약염기인 마취제의 이온형이 늘어 신경막을 통과하기 어려워진다.
 혈액/가스 분배계수가 큰 흡입마취제일수록 마취 유도가 빠르다. | X | 혈액에 많이 녹아 분압이 천천히 오르므로 유도와 회복이 모두 느리다.
-ketamine은 NMDA 수용체 길항제로 propofol보다 호흡 억제와 혈압 저하가 적다. | O | 교감신경을 자극하며 뇌혈류와 뇌압을 높일 수 있다.
+ketamine은 NMDA 수용체 길항제로 propofol보다 호흡 억제와 혈압 저하가 적다. | O | 교감신경을 자극한다. 전통적으로 뇌압 상승을 우려했지만 뚜렷한 해는 입증되지 않았다.
 pramipexole을 복용하는 파킨슨병 환자에서 병적 도박 같은 충동조절장애가 생길 수 있다. | O | D2/D3 도파민 작용제의 특징적 부작용이며 환각과 졸음도 생긴다.
 파킨슨병에서 benztropine 같은 항콜린제는 떨림보다 운동완서에 더 효과적이다. | X | 주로 떨림에 효과적이며 고령에서는 인지 저하 위험 때문에 주의한다.
 MRSA 감염의 1차 치료제는 vancomycin이다. | O | MRSA는 mecA에 의한 PBP 변화로 β-lactam계 항생제가 듣지 않는다.

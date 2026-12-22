@@ -57,7 +57,7 @@ Guillain-Barré 증후군의 CSF에서는 단백과 백혈구가 함께 증가�
 Nitrate를 복용 중인 발기부전 환자에게 PDE5 inhibitor 투여는 금기이다. | O | 병용하면 cGMP가 과도하게 늘어 심한 저혈압이 생긴다.
 허혈성 지속발기증의 해면체 혈액가스는 pCO2가 낮고 pH가 높다. | X | 혈액 정체로 pCO2는 높고 pH는 낮은 검은 정맥혈 소견을 보인다.
 급성 뇌졸중이 의심되는 환자에서 가장 먼저 시행하는 영상검사는 뇌 MRI이다. | X | 비조영 뇌 CT를 먼저 찍어 뇌출혈을 감별한다.
-급성 뇌내출혈에서 수축기 혈압은 140 mmHg 미만을 목표로 조절한다. | O | labetalol이나 nicardipine 정맥 주사를 쓴다.
+수축기 혈압이 140~220 mmHg인 급성 뇌내출혈 환자는 130~140 mmHg를 목표로 혈압을 낮춘다. | O | labetalol이나 nicardipine 정맥 주사를 쓴다(AHA/ASA 2026).
 뇌정맥혈전증에서는 항응고제 투여가 금기이다. | X | 치료가 heparin 항응고요법이며, 진단은 MR venography로 한다.
 결핵성 수막염은 항결핵제와 함께 steroid를 투여한다. | O | 수두증과 혈관염 같은 염증성 합병증을 줄이며, CSF에서 ADA가 증가한다.
 뇌전증 지속상태에서 가장 먼저 투여하는 약물은 phenytoin이다. | X | 첫 약물은 benzodiazepine이고, 멈추지 않으면 phenytoin 등을 쓴다.

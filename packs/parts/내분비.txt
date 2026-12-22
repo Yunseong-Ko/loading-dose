@@ -35,7 +35,7 @@ DKA에서는 pH가 7.3 미만이면 NaHCO3를 투여한다. | X | 원칙적으�
 저혈당에서 insulin이 높고 C-peptide가 낮으면 외인성 insulin 투여를 의심한다. | O | Sulfonylurea 복용이나 인슐린종은 내인성 분비라 C-peptide도 높다.
 저혈당을 일으키는 인슐린종의 1차 치료는 diazoxide이다. | X | 수술적 절제가 1차다. Diazoxide, octreotide는 보조 치료다.
 SIADH에 의한 저나트륨혈증에서는 소변 Na가 낮게 측정된다. | X | 소변 Na는 높게 나온다. 소변 삼투압도 높고 부종이나 탈수가 없는 정상 혈량 상태다.
-임신 중 이상지질혈증에는 statin 대신 ezetimibe를 쓴다. | X | Ezetimibe도 임신 금기다. 전신 흡수가 없는 cholestyramine을 쓴다.
+임신 중 이상지질혈증에는 statin 대신 ezetimibe를 쓴다. | X | Ezetimibe는 임신 중 안전성 자료가 부족해 피하고, statin도 대개 중단한다. 전신 흡수가 없는 cholestyramine을 쓴다.
 LDL-C가 190 mg/dL 이상이면 위험군과 관계없이 statin을 투여한다. | O | 급성심근경색 환자는 LDL-C 목표 도달 여부와 관계없이 statin을 쓴다.
 국내 기준으로 BMI 23 kg/m2 이상이면 비만으로 진단한다. | X | 비만은 25 이상이다. 23.0~24.9는 비만 전단계(과체중)다.
 급성 간헐성 포르피린증 발작의 1차 치료는 IV hemin이다. | O | 쓸 수 없으면 IV 포도당을 준다. 진단은 ALA와 porphobilinogen 상승으로 한다.

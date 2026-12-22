@@ -7,7 +7,7 @@ Hypersegmented neutrophil 이 없는 대구성 빈혈은 megaloblastic anemia �
 사혈로 조절되지 않는 진성적혈구증가증에는 JAK1/2 억제제 ruxolitinib 을 쓸 수 있다. | O | Ruxolitinib 은 골수섬유증의 비장비대 치료에도 쓴다.
 림프종이 의심되는 림프절 비대는 세침흡인검사로 진단한다. | X | 림프절 구조를 봐야 아형 분류가 가능하므로 절제생검(또는 gun biopsy)을 한다.
 원인이 밝혀지지 않은 림프절 비대를 추적관찰하는 동안에는 스테로이드를 쓰지 않는다. | O | 림프종이 스테로이드에 반응해 작아지면 진단이 늦어진다.
-새로 진단된 DLBCL 의 표준 1차 항암화학요법은 ABVD 이다. | X | DLBCL 은 R-CHOP 이다. ABVD 는 Hodgkin lymphoma 의 표준 요법이다.
+새로 진단된 DLBCL 의 표준 1차 항암화학요법은 ABVD 이다. | X | DLBCL 은 R-CHOP 이다. ABVD 는 Hodgkin lymphoma 의 대표 요법이다.
 H. pylori 양성인 위 MALT 림프종의 1차 치료는 H. pylori 제균 치료이다. | O | H. pylori 음성이면 방사선치료를 한다.
 혈청 철 감소, ferritin 증가, TIBC 감소를 보이는 빈혈은 철결핍빈혈을 시사한다. | X | 만성질환빈혈 소견이다. 철결핍빈혈은 ferritin 이 낮고 TIBC 가 높다.
 철결핍이 동반된 만성질환빈혈에 EPO 를 쓰려면 철 결핍 교정이 먼저 이루어져야 한다. | O | EPO 투여 후 Hb 가 오히려 떨어지면 감염이나 철 고갈을 의심한다.
@@ -55,7 +55,7 @@ JAK2 V617F 변이가 확인된 진성적혈구증가증의 1차 치료는 사혈
 림프종의 B 증상에는 6개월 내 원인 없이 10% 를 넘는 체중 감소가 포함된다. | O | 나머지는 38℃ 를 넘는 원인 불명의 발열과 야간 발한이다.
 림프절 생검에서 starry sky 양상이 보이면 Hodgkin lymphoma 를 시사한다. | X | Burkitt lymphoma 소견이다. Hodgkin lymphoma 는 Reed-Sternberg cell 이 특징이다.
 Burkitt lymphoma 환자는 CNS 침범을 확인하기 위해 요추천자를 시행한다. | O | Very aggressive NHL 이라 항암화학요법과 함께 CNS 평가가 필요하다.
-AML 은 골수검사에서 blast 가 10% 이상이면 확진한다. | X | 확진 기준은 골수 blast 20% 이상이다.
+AML 을 정의하는 유전자 이상이 없을 때 골수 blast 가 10% 이상이면 AML 로 확진한다. | X | 이때 확진 기준은 blast 20% 이상이다. t(15;17) 같은 유전자 이상이 있으면 20% 미만이어도 진단할 수 있다.
 t(15;17) PML-RARα 융합이 특징인 급성전골수구백혈병은 DIC 를 흔히 동반한다. | O | 도말에서 Auer rod 가 다발로 뭉친 faggot cell 이 보인다.
 급성전골수구백혈병에 쓰는 ATRA 는 암세포를 직접 죽이는 세포독성 항암제이다. | X | 전골수구를 더 성숙한 단계로 분화시키는 분화 유도 치료제다.
 ATRA 투여 중 발열, 호흡곤란, 폐침윤이 생기면 steroid 를 투여한다. | O | Retinoic acid syndrome 이며 심하면 ATRA 를 중단한다.
