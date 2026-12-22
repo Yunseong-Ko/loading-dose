@@ -124,6 +124,17 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
                   "| wrong key rejected:", env.flatMap { LetterCrypto.open($0, with: b) } == nil,
                   "| tampered rejected:", LetterCrypto.open(bad, with: a) == nil,
                   "| bytes:", env?.count ?? 0)
+            // 못 읽는 편지함 파일을 덮어쓰기 전에 옆에 남기는지
+            let tmp = FileManager.default.temporaryDirectory.appendingPathComponent("omogi-letters-selftest.json")
+            let kept = LetterBox.keptURL(tmp)
+            try? FileManager.default.removeItem(at: kept)
+            try? Data("{ 깨진 파일".utf8).write(to: tmp)
+            let unread = LetterBox.read([String].self, from: tmp) == nil
+            LetterBox.write(["새 내용"], to: tmp)
+            let keptOK = (try? String(contentsOf: kept, encoding: .utf8)) == "{ 깨진 파일"
+            let newOK = LetterBox.read([String].self, from: tmp) == ["새 내용"]
+            print("unreadable kept:", unread && keptOK && newOK)
+            try? FileManager.default.removeItem(at: tmp); try? FileManager.default.removeItem(at: kept)
             NSApp.terminate(nil)
             return
         }

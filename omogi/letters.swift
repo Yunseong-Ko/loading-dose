@@ -137,8 +137,7 @@ final class LoopbackPost: LetterTransport {
     private let url = supportDir.appendingPathComponent("practice-post.json")
 
     private func load() -> [Item] {
-        guard let d = try? Data(contentsOf: url) else { return [] }
-        return (try? LetterBox.decoder.decode([Item].self, from: d)) ?? []
+        return LetterBox.read([Item].self, from: url) ?? []
     }
 
     func send(envelope: Data, to friend: Friend, fromName: String, done: @escaping (Result<String, ServerError>) -> Void) {
@@ -198,7 +197,32 @@ final class LetterBox {
         return d
     }()
 
+    /// 있는데 읽지(해석하지) 못한 파일들. 다음 write 가 덮어쓰기 전에 <이름>.unreadable 로 남긴다.
+    private static var unreadable = Set<String>()
+    private static let unreadableLock = NSLock()
+
+    /// 파일을 읽어 해석한다. 파일이 없으면 nil. 있는데 못 읽거나 해석하지 못하면 nil 을 주고,
+    /// 다음 저장이 원래 파일을 빈 것으로 덮어쓰기 전에 옆에 남겨 두도록 표시한다.
+    static func read<T: Decodable>(_ type: T.Type, from url: URL) -> T? {
+        guard FileManager.default.fileExists(atPath: url.path) else { return nil }
+        if let d = try? Data(contentsOf: url), let v = try? decoder.decode(type, from: d) { return v }
+        unreadableLock.lock(); unreadable.insert(url.path); unreadableLock.unlock()
+        Log.write("편지: \(url.lastPathComponent) 를 읽지 못함")
+        return nil
+    }
+
+    /// 남겨 둔 복사본 이름
+    static func keptURL(_ url: URL) -> URL { return URL(fileURLWithPath: url.path + ".unreadable") }
+
     static func write<T: Encodable>(_ value: T, to url: URL) {
+        unreadableLock.lock(); let keep = unreadable.remove(url.path) != nil; unreadableLock.unlock()
+        if keep, FileManager.default.fileExists(atPath: url.path) {
+            let kept = keptURL(url)
+            try? FileManager.default.removeItem(at: kept)
+            if (try? FileManager.default.copyItem(at: url, to: kept)) != nil {
+                Log.write("편지: 읽지 못한 \(url.lastPathComponent) 를 덮어쓰기 전에 \(kept.lastPathComponent) 로 남김")
+            }
+        }
         let e = JSONEncoder()
         e.dateEncodingStrategy = .iso8601
         e.outputFormatting = [.prettyPrinted]
@@ -236,7 +260,7 @@ final class LetterBox {
 
     init(pet: Pet?) {
         self.pet = pet
-        if let d = try? Data(contentsOf: url), let s = try? LetterBox.decoder.decode(Saved.self, from: d) { saved = s }
+        if let s = LetterBox.read(Saved.self, from: url) { saved = s }
     }
 
     private func save() {

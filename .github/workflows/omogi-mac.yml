@@ -1,0 +1,28 @@
+name: omogi-mac
+
+on:
+  push:
+    branches: [claude/omogi-overnight]
+    paths:
+      - 'omogi/*.swift'
+      - 'omogi/build.sh'
+      - 'mac/quiz.swift'
+      - '.github/workflows/omogi-mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: bash omogi/build.sh
+      - name: Self test (letter crypto, unreadable letters file kept)
+        run: |
+          out=$(timeout 60 omogi/build/Omogi.app/Contents/MacOS/Omogi --letters-selftest 2>&1 | tee /dev/stderr)
+          echo "$out" | grep -q "round-trip: true | wrong key rejected: true | tampered rejected: true"
+          echo "$out" | grep -q "unreadable kept: true"
