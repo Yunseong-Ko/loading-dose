@@ -9,6 +9,9 @@ struct RootView: View {
             if model.welcoming { WelcomeView() } else {
                 TabView(selection: $model.tab) {
                     QuizView().tabItem { Label("문제", systemImage: "checkmark.circle") }.tag(AppModel.Tab.quiz)
+                    WrongView().tabItem { Label("틀린 문제", systemImage: "arrow.counterclockwise") }.tag(AppModel.Tab.wrong)
+                    StatsView().tabItem { Label("기록", systemImage: "calendar") }.tag(AppModel.Tab.stats)
+                    WardrobeView().tabItem { Label("옷장", systemImage: "tshirt") }.tag(AppModel.Tab.wardrobe)
                 }
             }
         }

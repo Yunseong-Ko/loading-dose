@@ -32,9 +32,19 @@ import WidgetKit
     func next() { changed(session.next(ticket: snap.ticket)) }
     func acceptNotice() { changed(session.acceptNotice()) }
     func finishWelcome() { welcoming = false }
-    func edit(_ body: (Deck, Wardrobe) -> Void) {
-        _ = session.edit(body)
-        changed(session.current())        // 저장하지 못했으면 바뀌기 전 모습이 다시 보인다
+    /// 옷·과목·목표를 바꾼다. 저장하지 못했으면 false 이고, 바뀌기 전 모습이 다시 보인다.
+    @discardableResult func edit(_ body: (Deck, Wardrobe) -> Void) -> Bool {
+        let saved = session.edit(body)
+        changed(session.current())
+        return saved
+    }
+    @discardableResult func buyAndWear(_ id: String) -> Bool {
+        var bought = false
+        let saved = edit { _, w in
+            bought = w.buy(id)
+            if bought && !w.isWorn(id) { w.toggleWear(id) }
+        }
+        return saved && bought
     }
     /// 위젯에서 버튼이 아닌 곳을 누르면 omogi://question 으로 들어온다.
     func open(_ url: URL) {
