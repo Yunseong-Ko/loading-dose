@@ -125,11 +125,11 @@ final class WidgetTests: XCTestCase {
 
 /// 화면을 PNG 로 남긴다. OMOGI_SHOTS 가 없으면(내 Mac 에서 그냥 돌릴 때) 임시 폴더에.
 enum Pictures {
+    static var folder: URL { return URL(fileURLWithPath: ProcessInfo.processInfo.environment["OMOGI_SHOTS"] ?? NSTemporaryDirectory(), isDirectory: true) }
     @MainActor static func save<V: View>(_ view: V, _ name: String) -> Bool {
-        let dir = URL(fileURLWithPath: ProcessInfo.processInfo.environment["OMOGI_SHOTS"] ?? NSTemporaryDirectory(), isDirectory: true)
         let r = ImageRenderer(content: view)
         r.scale = 3
         guard let png = r.uiImage?.pngData() else { return false }
-        do { try png.write(to: dir.appendingPathComponent(name + ".png")); return true } catch { return false }
+        do { try png.write(to: folder.appendingPathComponent(name + ".png")); return true } catch { return false }
     }
 }
