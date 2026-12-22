@@ -5,7 +5,7 @@
 - 브랜치: claude/omogi-app-prep (claude/omogi-overnight에서 갈라짐, PR #1과 별개)
 
 ## 할 일
-- [ ] A1. 출시 체크리스트 → docs/app-launch.md
+- [x] A1. 출시 체크리스트 → docs/app-launch.md
 - [ ] A2. 문항 재검수 → docs/quiz-review.md (시작 후 40분까지, kmle.txt는 고치지 않음)
 - [ ] A3. Mac: 퀴즈·보상·편지 로직을 화면 코드와 분리 + 자체 검사 (동작·저장 형식 그대로)
 - [ ] A4. 복습 간격, 틀린 문제 노트, 오늘 목표·연속 기록 (Mac·Windows)
@@ -15,3 +15,4 @@
 main Push, PR 합치기, 릴리스, update.json, Supabase 실행, 기존 게임 수치·디자인 변경, 게시·업로드. 비밀 정보는 문서에 옮기지 않음.
 
 ## 로그
+- 11:57 · A1. Apple 심사 지침(2026-10-16판) 등 원문 직접 확인, docs/app-launch.md 작성
