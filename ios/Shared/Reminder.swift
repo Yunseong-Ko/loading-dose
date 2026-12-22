@@ -48,9 +48,8 @@ enum Reminder {
             c.body = text
             c.sound = .default
             let when = cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)
-            center.add(UNNotificationRequest(identifier: "omogi.day.\(i)", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)), withCompletionHandler: nil)
+            try? await center.add(UNNotificationRequest(identifier: "omogi.day.\(i)", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
         }
-        _ = await center.pendingNotificationRequests()     // 위젯 프로그램이 멈추기 전에 다 보내지게
     }
     /// 위젯이 답한 뒤에 부른다. 앱에서는 쓰지 않는다: 부른 스레드에서 기록을 다시 읽으므로, 화면이 읽는 중이면 부딪친다.
     static func sync(_ session: QuizSession) async {
