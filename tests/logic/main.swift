@@ -89,6 +89,38 @@ check("4문제 정답 → 4마리", wd.minis == 4)
 check("하루 상한 150", { _ = wd.earn(1000); return wd.earnedToday == 150 && wd.earn(1) == 0 }())
 check("사고 입기 (저장 이름 그대로)", wd.buy("scarf") && { wd.toggleWear("scarf"); return defaults.stringArray(forKey: "wardrobe.owned") ?? [] == ["scarf"] && defaults.dictionary(forKey: "wardrobe.worn") as? [String: String] ?? [:] == ["목": "scarf"] && defaults.integer(forKey: "wardrobe.minis") == 100 }())
 
+// ── 저장소 갈아 끼우기 (iPhone 의 앱과 위젯) ──
+check("기본값: 5연속 수를 저장하지 않음", defaults.object(forKey: "wardrobe.streak") == nil)
+let other = UserDefaults(suiteName: "omogi.logic.other")!
+other.removePersistentDomain(forName: "omogi.logic.other")
+let before = defaults.dictionary(forKey: "stats") as? [String: [Int]] ?? [:]
+let minisBefore = wd.minis
+Deck.store = other
+let sa = Deck(), sb = Deck()
+sa.record(known[5], correct: true); sb.reloadRecords(); sb.record(known[6], correct: false)
+let two = other.dictionary(forKey: "stats") as? [String: [Int]] ?? [:]
+check("다른 저장소: 다시 읽고 쓰면 둘 다 남음", two == [known[5].q: [1, 0], known[6].q: [0, 1]] && sb.doneToday == 2)
+check("다른 저장소: 원래 기록은 그대로", (defaults.dictionary(forKey: "stats") as? [String: [Int]] ?? [:]) == before)
+other.set([known[5].topic], forKey: "packOff")
+sa.reloadRecords()
+check("다시 읽으면 과목 끄기도 반영됨", !sa.cards.contains { $0.topic == known[5].topic })
+let shown = sa.cards[0]
+check("문장으로 찾기: 켜 둔 문제만", sa.card(sentence: shown.q)?.why == shown.why && sa.card(sentence: known[5].q) == nil && sa.card(sentence: "없는 문장") == nil)
+Wardrobe.store = other
+Wardrobe.keepsStreak = true
+for _ in 0..<3 { wd.answered(correct: true, topic: "", selfGraded: false, popped: false) }
+check("5연속 수를 저장함", other.integer(forKey: "wardrobe.streak") == 3 && wd.minis == 3)
+other.set(4, forKey: "wardrobe.streak")             // 다른 프로그램(위젯)이 하나 더 맞힌 것
+check("저장된 5연속 수에서 이어짐", wd.answered(correct: true, topic: "", selfGraded: false, popped: false) == 11 && other.integer(forKey: "wardrobe.streak") == 0)
+wd.answered(correct: true, topic: "", selfGraded: false, popped: false)
+wd.answered(correct: false, topic: "", selfGraded: false, popped: false)
+check("틀리면 5연속 수가 0", other.integer(forKey: "wardrobe.streak") == 0)
+Wardrobe.keepsStreak = false
+Wardrobe.store = UserDefaults.standard
+Deck.store = UserDefaults.standard
+check("저장소를 되돌리면 원래 옷장", wd.minis == minisBefore && defaults.object(forKey: "wardrobe.streak") == nil)
+other.removePersistentDomain(forName: "omogi.logic.other")
+
 // ── 편지 ──
 final class FakeCourier: LetterCourier {
     var isHoldingMail = false
