@@ -163,8 +163,8 @@ final class StatsWindow: NSObject, HubPage {
         big.frame.origin = NSPoint(x: 12, y: 10)
         box.addSubview(big)
         let note = (done >= goal ? "목표를 채웠어요" : "\(goal - done)문제 남았어요") + (run > 0 ? " · \(run)일 연속" : "")
-        box.addSubview(label(note, NSRect(x: big.frame.maxX + 10, y: 14, width: 200, height: 16), size: 11, color: Theme.ink2))
         let x0 = W - 40 - 12 - (64 * 4 + 6 * 3)
+        box.addSubview(label(note, NSRect(x: big.frame.maxX + 10, y: 14, width: x0 - big.frame.maxX - 18, height: 16), size: 11, color: Theme.ink2))
         box.addSubview(label("하루 목표", NSRect(x: x0, y: 44, width: 120, height: 14), size: 11, color: Theme.ink2))
         Hub.tabs(Deck.goals.map { "\($0)" }, selected: Deck.goals.firstIndex(of: goal) ?? 1, x: x0, y: 10, target: self, action: #selector(pickGoal(_:))).forEach { box.addSubview($0) }
         root.addSubview(box)

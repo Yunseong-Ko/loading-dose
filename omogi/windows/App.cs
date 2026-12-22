@@ -109,6 +109,7 @@ namespace Omogi
             });
 
             // 공부 중에는 오모기가 책을 본다.
+            Quiz.OnAnswered = RefreshWindow;
             Study.Changed += () =>
             {
                 Pet.Studying = Study.Studying;

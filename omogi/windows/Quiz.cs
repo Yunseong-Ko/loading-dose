@@ -936,6 +936,8 @@ namespace Omogi
         enum Phase { Idle, Pending, Streaming }
 
         public readonly Deck Deck = new Deck();
+        /// 답할 때마다 (홈의 푼 문제 수를 고친다)
+        public Action OnAnswered;
         public readonly QuizForm Ui;
         readonly Pet pet;
         readonly KeyHook keys = new KeyHook();
@@ -976,6 +978,7 @@ namespace Omogi
             {
                 int got = Wardrobe.Answered(correct, topic, !Native.ReduceMotion());
                 if (got > 1) pet.Cheer("꼬마 뱁새 +" + got);
+                if (OnAnswered != null) OnAnswered();
             };
             pet.OnMiniCaught = () => Wardrobe.Earn(1);
             Ui.OnHide = () => { UpdateHook(); pet.GoHome(); };
