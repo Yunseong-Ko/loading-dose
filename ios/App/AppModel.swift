@@ -25,9 +25,17 @@ import WidgetKit
     private func changed(_ s: QuizSnapshot) {
         show(s)
         WidgetCenter.shared.reloadAllTimelines()
+        syncReminder()
+    }
+    private func syncReminder() {
+        let session = self.session
+        Task.detached { await Reminder.sync(session) }
     }
 
-    func refresh() { show(session.current()) }
+    func refresh() {
+        show(session.current())
+        syncReminder()
+    }
     func answer(_ choice: Bool) { changed(session.answer(choice, ticket: snap.ticket, place: .app)) }
     func next() { changed(session.next(ticket: snap.ticket)) }
     func acceptNotice() { changed(session.acceptNotice()) }
@@ -45,6 +53,26 @@ import WidgetKit
             if bought && !w.isWorn(id) { w.toggleWear(id) }
         }
         return saved && bought
+    }
+    /// 과목을 켜고 끈다. 마지막 남은 과목은 끌 수 없다 (모두 끄면 예시 문제만 나온다).
+    @discardableResult func toggleTopic(_ name: String) -> Bool {
+        var done = false
+        let saved = edit { d, _ in
+            let last = !d.packOff.contains(name) && d.packTopics.filter { !d.packOff.contains($0.name) }.count <= 1
+            if !last { d.togglePack(name); done = true }
+        }
+        return saved && done
+    }
+    func eraseAll() -> Bool {
+        let done = session.eraseAll()
+        changed(session.current())
+        return done
+    }
+    /// 알림을 켜고 끈다. 켤 때 권한을 묻고, 거절했으면 꺼 두고 false
+    func setReminder(_ on: Bool) async -> Bool {
+        let allowed = on ? await Reminder.ask() : true
+        edit { _, _ in Reminder.set(on: on && allowed, minutes: Reminder.minutes) }
+        return allowed
     }
     /// 위젯에서 버튼이 아닌 곳을 누르면 omogi://question 으로 들어온다.
     func open(_ url: URL) {

@@ -15,6 +15,7 @@ struct AnswerIntent: AppIntent {
     }
     func perform() async throws -> some IntentResult {
         _ = QuizSession.shared.answer(choice, ticket: ticket, place: .widget)
+        await Reminder.sync(QuizSession.shared)      // 방금 목표를 채웠으면 오늘 알림을 뺀다
         WidgetCenter.shared.reloadAllTimelines()     // 중간·큰 위젯을 둘 다 놓은 사람은 둘 다 바뀌어야 한다
         return .result()
     }
