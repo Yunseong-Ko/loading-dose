@@ -28,10 +28,13 @@ final class FileStore: RecordStore {
         let fd = open(lock.path, O_CREAT | O_RDWR | O_CLOEXEC, 0o600)
         guard fd >= 0 else { throw Failure.unreadable }
         defer { close(fd) }              // 닫으면 잠금도 풀린다
-        let deadline = Date().addingTimeInterval(2)
-        while flock(fd, LOCK_EX | LOCK_NB) != 0 {
-            if Date() > deadline { throw Failure.busy }
-            usleep(5000)
+        // 운영체제의 대기 줄에 서서 최대 2초 기다린다. 몇 ms 마다 두드려 보면, 상대가 연달아 쓸 때 틈을 못 얻고 포기하게 된다.
+        var ask = flocktimeout()
+        ask.fl.l_type = Int16(F_WRLCK)
+        ask.fl.l_whence = Int16(SEEK_SET)
+        ask.timeout = timespec(tv_sec: 2, tv_nsec: 0)
+        while fcntl(fd, F_SETLKWTIMEOUT, &ask) != 0 {
+            guard errno == EINTR else { throw Failure.busy }
         }
         changed = false
         keepsBackup = true
