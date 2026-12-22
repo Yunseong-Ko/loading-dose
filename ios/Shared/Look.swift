@@ -17,6 +17,8 @@ enum Look {
     static let bad = rgb(0xd9694f)
 
     static func font(_ size: CGFloat, _ weight: Font.Weight = .medium) -> Font { return .system(size: size, weight: weight, design: .rounded) }
+    /// 설정에서 정한 글자 크기를 따르는 글꼴 (앱 화면용)
+    static func text(_ style: Font.TextStyle, _ weight: Font.Weight = .medium) -> Font { return .system(style, design: .rounded, weight: weight) }
 }
 
 /// 상자 안에 다 들어가는 가장 큰 글자 크기를 찾는다. 말줄임표를 쓰지 않기 위한 것이다.

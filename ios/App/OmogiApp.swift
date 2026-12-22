@@ -6,7 +6,7 @@ struct OmogiApp: App {
     private let testing = NSClassFromString("XCTestCase") != nil
     var body: some Scene {
         WindowGroup {
-            if testing { Color.clear } else { Text("Omogi") }
+            if testing { Color.clear } else { RootView() }
         }
     }
 }
