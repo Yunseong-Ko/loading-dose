@@ -13,6 +13,13 @@ if args.count == 4 && args[1] == "--hammer" {
     exit(Int32(min(missed, 255)))                    // 저장하지 못했다고 알려 온 횟수
 }
 
+// 쉬지 않고 쓰는 프로그램: --hog <폴더>. 5초 동안 잠그고 20ms 있다가 풀기를 되풀이한다
+if args.count == 3 && args[1] == "--hog" {
+    let s = FileStore(file: URL(fileURLWithPath: args[2], isDirectory: true).appendingPathComponent("records.plist")), end = Date().addingTimeInterval(5)
+    while Date() < end { try? s.transaction { usleep(20_000) } }
+    exit(0)
+}
+
 var failed = 0
 func check(_ name: String, _ ok: Bool) {
     print((ok ? "PASS " : "FAIL ") + name)
@@ -101,6 +108,24 @@ check("모두 지우기: 기록·꼬마 뱁새·옷", erased.doneToday == 0 && e
 check("모두 지우기: 목표와 과목은 남음", erased.goal == 50 && e.deck.packOff == [offTopic])
 let left = FileStore(file: folder("erase").appendingPathComponent("records.plist.bak"))
 check("모두 지우기: 백업에도 안 남음", (try? left.transaction { left.object(forKey: "wardrobe.owned") == nil && left.object(forKey: "stats") == nil }) == true)
+
+// ── 다른 프로그램이 쉬지 않고 쓸 때도 차례가 와야 한다 ──
+do {
+    let me = started("hog"), p = Process()
+    p.executableURL = URL(fileURLWithPath: args[0])
+    p.arguments = ["--hog", folder("hog").path]
+    try! p.run()
+    usleep(500_000)
+    var waits: [Double] = [], refused = 0
+    for _ in 0..<10 where p.isRunning {
+        let t = Date()
+        if !me.edit({ d, _ in d.record(d.cards[0], correct: true) }) { refused += 1 }
+        waits.append(Date().timeIntervalSince(t))
+    }
+    p.terminate(); p.waitUntilExit()
+    print("  기다린 시간(초) \(waits.map { String(format: "%.2f", $0) }), 저장 못 한 답 \(refused)")
+    check("다른 쪽이 쉬지 않고 써도 1초 안에 저장됨", waits.count == 10 && refused == 0 && (waits.max() ?? 9) < 1)
+}
 
 // ── 두 프로그램이 동시에 ── 한 번은 우연히 될 수 있어서 다섯 번 한다
 for round in 1...5 {

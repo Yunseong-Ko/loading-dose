@@ -4,6 +4,7 @@
 그림은 tools/make_pet_sprites.py 의 정면 스프라이트를 그대로 키운 것이라 앱 안의 펫과 같은 얼굴이다.
 결과: mac/AppIcon.icns (Mac 앱), icons/icon16·32·48·128.png (크롬 확장)
 사용: python3 tools/make_icon.py [미리보기.png]      (macOS 의 iconutil 이 필요하다)
+      python3 tools/make_icon.py --ios               (iPhone 아이콘만: ios/App/Assets.xcassets. 어디서나 된다)
 """
 import pathlib
 import subprocess
@@ -39,7 +40,23 @@ def master():
     return out.resize((SIZE, SIZE), Image.LANCZOS)
 
 
+def ios():
+    """iPhone 아이콘: 1024 정사각형, 투명한 곳 없이. 둥근 모서리는 iOS 가 자른다."""
+    out = Image.new("RGB", (SIZE, SIZE), BG[:3])
+    bx, by = pet.BX, pet.GROUND - 2 - (len(pet.BODY) - 1)
+    face = pet.front().crop((bx - 1, by - 1, bx + 17, by + 20))
+    k = 50
+    big = face.resize((face.width * k, face.height * k), Image.NEAREST)
+    out.paste(big, (SIZE // 2 - big.width // 2, 104), big)
+    path = ROOT / "ios" / "App" / "Assets.xcassets" / "AppIcon.appiconset" / "icon1024.png"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    out.save(path)
+    print("아이콘 →", path.relative_to(ROOT))
+
+
 def main():
+    if sys.argv[1:] == ["--ios"]:
+        return ios()
     icon = master()
     for n in (16, 32, 48, 128):
         icon.resize((n, n), Image.LANCZOS).save(ROOT / "icons" / f"icon{n}.png")
