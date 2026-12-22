@@ -27,7 +27,12 @@ func dayText(_ key: String, log: [Int], places: [Int]) -> String {
 
 /// 최근 7일과 그 전 7일: 며칠 풀었고 어디서 풀었는지
 func weekLines(_ log: [String: [Int]], _ places: [String: [Int]], now: Date) -> [String] {
-    return []
+    let days = calendarWeeks(3, now: now).joined().compactMap { $0 }.suffix(14)
+    return [("최근 7일", days.suffix(7)), ("그 전 7일", days.prefix(7))].map { name, week in
+        let solved = week.filter { (log[$0] ?? []).reduce(0, +) > 0 }.count
+        func count(_ i: Int) -> Int { return week.reduce(0) { sum, day in places[day].map { $0.count == 2 ? sum + $0[i] : sum } ?? sum } }
+        return "\(name) · \(solved)일 풀었어요 (위젯 \(count(0)) · 앱 \(count(1)))"
+    }
 }
 
 struct StatsView: View {
@@ -44,6 +49,10 @@ struct StatsView: View {
                     number("\(model.snap.doneToday)/\(model.snap.goal)", "오늘 푼 문제")
                 }
                 days(deck.dayLog, places)
+                VStack(alignment: .leading, spacing: 6) {
+                    ForEach(weekLines(deck.dayLog, places, now: Date()), id: \.self) { Text($0).font(Look.text(.subheadline)) }
+                }
+                .card()
                 VStack(alignment: .leading, spacing: 14) {
                     Text("과목별").font(Look.text(.headline, .bold))
                     ForEach(deck.topicStats, id: \.name) { topic($0) }

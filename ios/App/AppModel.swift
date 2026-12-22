@@ -30,15 +30,18 @@ import WidgetKit
         redrawWidgets()
         syncReminder()
     }
+    /// 화면들이 기록을 바로 읽으므로, 앱에서는 기록을 이 스레드에서만 만진다. 뒤로 넘기는 것은 다 계산한 날짜뿐이다.
     private func syncReminder() {
-        let session = self.session
-        Task.detached { await Reminder.sync(session) }
+        guard snap.mode != .unavailable else { return }                  // 못 읽었으면 걸어 둔 알림을 그대로 둔다
+        let dates = Reminder.plan(session.deck, now: Date()), before = reminding
+        reminding = Task.detached {
+            await before?.value                                          // 먼저 정한 것이 나중에 걸리지 않게 차례로
+            await Reminder.schedule(dates)
+        }
     }
+    private var reminding: Task<Void, Never>?
 
-    func refresh() {
-        show(session.current())
-        syncReminder()
-    }
+    func refresh() { changed(session.current()) }
     func answer(_ choice: Bool) { changed(session.answer(choice, ticket: snap.ticket, place: .app)) }
     func next() { changed(session.next(ticket: snap.ticket)) }
     func acceptNotice() { changed(session.acceptNotice()) }

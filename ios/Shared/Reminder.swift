@@ -27,21 +27,20 @@ enum Reminder {
         return (first..<first + days).compactMap(at)
     }
 
-    /// 지금 기록대로면 언제 알려야 하는지. 기록을 못 읽었으면 nil
+    /// 방금 읽은 기록대로면 언제 알려야 하는지
+    static func plan(_ deck: Deck, now: Date) -> [Date] {
+        guard isOn else { return [] }
+        return dates(now: now, hour: minutes / 60, minute: minutes % 60, metToday: deck.doneToday >= deck.dailyGoal)
+    }
+    /// 기록을 새로 읽고 정한다. 못 읽었으면 nil
     static func plan(_ session: QuizSession, now: Date) -> [Date]? {
         var out: [Date] = []
-        let read = session.edit { deck, _ in
-            guard isOn else { return }
-            out = dates(now: now, hour: minutes / 60, minute: minutes % 60, metToday: deck.doneToday >= deck.dailyGoal)
-        }
+        let read = session.edit { deck, _ in out = plan(deck, now: now) }
         return read ? out : nil
     }
 
-    private static let gate = NSLock()
-    private static func apply(_ session: QuizSession) {
-        gate.lock()
-        defer { gate.unlock() }
-        guard let dates = plan(session, now: Date()) else { return }     // 못 읽었으면 걸어 둔 것을 그대로 둔다
+    /// 걸린 알림을 지우고 다시 건다.
+    static func schedule(_ dates: [Date]) async {
         let center = UNUserNotificationCenter.current(), cal = Calendar.current
         center.removeAllPendingNotificationRequests()
         for (i, date) in dates.enumerated() {
@@ -51,11 +50,12 @@ enum Reminder {
             let when = cal.dateComponents([.year, .month, .day, .hour, .minute], from: date)
             center.add(UNNotificationRequest(identifier: "omogi.day.\(i)", content: c, trigger: UNCalendarNotificationTrigger(dateMatching: when, repeats: false)))
         }
+        _ = await center.pendingNotificationRequests()     // 위젯 프로그램이 멈추기 전에 다 보내지게
     }
-    /// 걸린 알림을 지우고 다시 건다.
+    /// 위젯이 답한 뒤에 부른다. 앱에서는 쓰지 않는다: 부른 스레드에서 기록을 다시 읽으므로, 화면이 읽는 중이면 부딪친다.
     static func sync(_ session: QuizSession) async {
-        apply(session)
-        _ = await UNUserNotificationCenter.current().pendingNotificationRequests()     // 위젯 프로그램이 멈추기 전에 다 보내지게
+        guard let dates = plan(session, now: Date()) else { return }     // 못 읽었으면 걸어 둔 것을 그대로 둔다
+        await schedule(dates)
     }
 
     static func ask() async -> Bool {

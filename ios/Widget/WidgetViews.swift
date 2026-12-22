@@ -26,7 +26,7 @@ extension QuizSnapshot {
     var headline: String {
         switch mode {
         case .needsNotice: return "앱을 열어 안내를 확인해 주세요"
-        case .unavailable: return "잠금을 풀면 이어져요"
+        case .unavailable: return "앱을 열면 이어져요"      // 재부팅 뒤 아직 잠금을 안 풀었거나, 저장하지 못했거나
         case .question: return "\(topic) · \(today)"
         case .answered(let correct): return "\(correct ? "맞았어요" : "틀렸어요") · 정답 \(answer ? "O" : "X")"
         }
