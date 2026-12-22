@@ -23,6 +23,7 @@ jobs:
         run: bash omogi/build.sh
       - name: Self test (letter crypto, unreadable letters file kept)
         run: |
-          out=$(timeout 60 omogi/build/Omogi.app/Contents/MacOS/Omogi --letters-selftest 2>&1 | tee /dev/stderr)
+          out=$(perl -e 'alarm 60; exec @ARGV' omogi/build/Omogi.app/Contents/MacOS/Omogi --letters-selftest 2>&1)
+          echo "$out"
           echo "$out" | grep -q "round-trip: true | wrong key rejected: true | tampered rejected: true"
           echo "$out" | grep -q "unreadable kept: true"
