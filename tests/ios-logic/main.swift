@@ -10,7 +10,7 @@ if args.count == 4 && args[1] == "--hammer" {
     let s = QuizSession(folder: URL(fileURLWithPath: args[2], isDirectory: true))
     var missed = 0
     for i in 0..<200 { if !s.edit({ d, _ in d.record(d.cards[(Int(args[3])! * 200 + i) % d.cards.count], correct: i % 2 == 0) }) { missed += 1 } }
-    exit(missed == 0 ? 0 : 1)
+    exit(Int32(min(missed, 255)))                    // 저장하지 못했다고 알려 온 횟수
 }
 
 var failed = 0
@@ -102,20 +102,24 @@ check("모두 지우기: 목표와 과목은 남음", erased.goal == 50 && e.dec
 let left = FileStore(file: folder("erase").appendingPathComponent("records.plist.bak"))
 check("모두 지우기: 백업에도 안 남음", (try? left.transaction { left.object(forKey: "wardrobe.owned") == nil && left.object(forKey: "stats") == nil }) == true)
 
-// ── 두 프로그램이 동시에 ──
-_ = started("both")
-let two = (0..<2).map { n -> Process in
-    let p = Process()
-    p.executableURL = URL(fileURLWithPath: args[0])
-    p.arguments = ["--hammer", folder("both").path, "\(n)"]
-    try! p.run()
-    return p
+// ── 두 프로그램이 동시에 ── 한 번은 우연히 될 수 있어서 다섯 번 한다
+for round in 1...5 {
+    let name = "both\(round)", start = Date()
+    _ = started(name)
+    let two = (0..<2).map { n -> Process in
+        let p = Process()
+        p.executableURL = URL(fileURLWithPath: args[0])
+        p.arguments = ["--hammer", folder(name).path, "\(n)"]
+        try! p.run()
+        return p
+    }
+    two.forEach { $0.waitUntilExit() }
+    let both = QuizSession(folder: folder(name))
+    _ = both.current()
+    let sum = both.deck.dayLog.values.joined().reduce(0, +), missed = two.map { Int($0.terminationStatus) }
+    print("  저장된 답 \(sum)/400, 저장 못 했다고 알려 온 답 \(missed), \(String(format: "%.1f", Date().timeIntervalSince(start)))초")
+    check("앱과 위젯이 동시에 써도 하나도 안 사라짐 (\(round)번째)", sum == 400 && both.deck.doneToday == 400 && missed == [0, 0])
 }
-two.forEach { $0.waitUntilExit() }
-let both = QuizSession(folder: folder("both"))
-_ = both.current()
-let sum = both.deck.dayLog.values.joined().reduce(0, +)
-check("앱과 위젯이 동시에 써도 하나도 안 사라짐 (\(sum)/400)", sum == 400 && both.deck.doneToday == 400 && two.allSatisfy { $0.terminationStatus == 0 })
 
 print(failed == 0 ? "ios-logic: all passed" : "ios-logic: \(failed) failed")
 exit(failed == 0 ? 0 : 1)
