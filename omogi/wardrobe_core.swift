@@ -44,8 +44,17 @@ final class Wardrobe {
         WearItem(id: "badge\(i)", row: 8 + i, name: "\(t) 배지", slot: .neck, price: 0, note: t)
     }
 
-    private var d = UserDefaults.standard
-    private var streak = 0
+    /// 기록을 두는 곳. 바꾸면 shared 도 바로 새 저장소를 본다.
+    static var store: RecordStore = UserDefaults.standard
+    /// 5연속 수도 저장할지. iPhone 은 앱과 위젯을 오가도 이어지게 켠다. Mac 은 예전처럼 켜져 있는 동안만 센다.
+    static var keepsStreak = false
+    private var scratch: RecordStore?
+    private var d: RecordStore { return scratch ?? Wardrobe.store }
+    private var liveStreak = 0
+    private var streak: Int {
+        get { return Wardrobe.keepsStreak ? d.integer(forKey: "wardrobe.streak") : liveStreak }
+        set { if Wardrobe.keepsStreak { d.set(newValue, forKey: "wardrobe.streak") } else { liveStreak = newValue } }
+    }
     /// 기본 문항을 얼마나 풀어 봤는지 (푼 문항 수, 전체 문항 수). 왕관의 조건이다. 앱이 켜질 때 이어 준다.
     var progress: (() -> (seen: Int, total: Int))?
     var solvedAll: Bool {
@@ -57,7 +66,7 @@ final class Wardrobe {
     func useScratchStore() {
         let name = "omogi.wardrobe.selftest"
         UserDefaults.standard.removePersistentDomain(forName: name)
-        if let s = UserDefaults(suiteName: name) { d = s }
+        if let s = UserDefaults(suiteName: name) { scratch = s }
     }
 
     private(set) var minis: Int {

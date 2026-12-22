@@ -4,6 +4,19 @@
 // 저장: UserDefaults 의 stats, day, dayDone, dayLog, streak, scope, packOff, ownOff, mixOX — 이름과 모양을 바꾸면 기록이 끊긴다.
 import Foundation
 
+/// 기록을 두는 곳. Mac 은 UserDefaults 그대로이고, iPhone 은 앱과 위젯이 같이 보는 파일(ios/Shared/FileStore.swift)이다.
+protocol RecordStore: AnyObject {
+    func object(forKey: String) -> Any?
+    func dictionary(forKey: String) -> [String: Any]?
+    func stringArray(forKey: String) -> [String]?
+    func string(forKey: String) -> String?
+    func integer(forKey: String) -> Int
+    func bool(forKey: String) -> Bool
+    func set(_ value: Any?, forKey: String)
+    func removeObject(forKey: String)
+}
+extension UserDefaults: RecordStore {}
+
 struct Card {
     let q: String
     let a: Bool
@@ -84,6 +97,9 @@ func makeClozeCard(_ n: AnkiNote) -> Card {
 }
 
 final class Deck {
+    /// 기록을 두는 곳. 바꾼 뒤에는 reloadRecords() 를 부른다.
+    static var store: RecordStore = UserDefaults.standard
+
     /// 내 문제(cards.txt)와 가져온 Anki 카드(anki.tsv)를 두는 폴더. Loading Dose 는 예전 이름 Enter 를 그대로 쓰고,
     /// Omogi 는 시작할 때 자기 폴더로 바꾼다 (Deck 을 만들기 전에).
     static var dir = FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
@@ -97,7 +113,7 @@ final class Deck {
     private var ankiNotes: [AnkiNote] = []
     private var pool: [AnkiNote] = []                            // 시험범위에 드는 노트
     private var stats: [String: [Int]] = [:]  // 문장 → [맞힌 횟수, 틀린 횟수]
-    private var lastQ: String?
+    var lastQ: String?                        // 방금 낸 문장. 바로 다시 내지 않는다
     private var hasOwnCards = false   // cards.txt 에 직접 넣은(또는 AI 로 만든) 문제가 있는지
     private var own: [Card] = []      // cards.txt 의 문제 중 켜 둔 덱의 것
     private var ownAll: [Card] = []   // cards.txt 의 문제 전부
@@ -120,13 +136,13 @@ final class Deck {
 
     func togglePack(_ topic: String) {
         if packOff.contains(topic) { packOff.remove(topic) } else { packOff.insert(topic) }
-        UserDefaults.standard.set(Array(packOff).sorted(), forKey: "packOff")
+        Deck.store.set(Array(packOff).sorted(), forKey: "packOff")
         reload()
     }
 
     func setAllPacks(on: Bool) {
         packOff = on ? [] : Set(packTopics.map { $0.name })
-        UserDefaults.standard.set(Array(packOff).sorted(), forKey: "packOff")
+        Deck.store.set(Array(packOff).sorted(), forKey: "packOff")
         reload()
     }
 
@@ -143,7 +159,7 @@ final class Deck {
 
     func toggleOwn(_ topic: String) {
         if ownOff.contains(topic) { ownOff.remove(topic) } else { ownOff.insert(topic) }
-        UserDefaults.standard.set(Array(ownOff).sorted(), forKey: "ownOff")
+        Deck.store.set(Array(ownOff).sorted(), forKey: "ownOff")
         reload()
     }
 
@@ -222,8 +238,8 @@ final class Deck {
 
     /// 하루에 풀 문제 수 (표시만 한다)
     var dailyGoal: Int {
-        get { let g = UserDefaults.standard.integer(forKey: "dailyGoal"); return Deck.goals.contains(g) ? g : 20 }
-        set { UserDefaults.standard.set(newValue, forKey: "dailyGoal") }
+        get { let g = Deck.store.integer(forKey: "dailyGoal"); return Deck.goals.contains(g) ? g : 20 }
+        set { Deck.store.set(newValue, forKey: "dailyGoal") }
     }
     /// 화면 확인용: 메모리에만 보기 기록을 채운다 (저장하지 않는다).
     func debugFill() {
@@ -279,7 +295,13 @@ final class Deck {
     }
 
     init() {
-        let d = UserDefaults.standard
+        reloadRecords()
+        loadAnki()
+    }
+
+    /// 저장된 기록을 다시 읽는다 (다른 프로그램이 같은 저장소에 쓴 것까지).
+    func reloadRecords() {
+        let d = Deck.store
         stats = (d.dictionary(forKey: "stats") as? [String: [Int]]) ?? [:]
         day = d.string(forKey: "day") ?? ""
         dayLog = (d.dictionary(forKey: "dayLog") as? [String: [Int]]) ?? [:]
@@ -290,8 +312,10 @@ final class Deck {
         packOff = Set(d.stringArray(forKey: "packOff") ?? [])
         ownOff = Set(d.stringArray(forKey: "ownOff") ?? [])
         reload()
-        loadAnki()
     }
+
+    /// 켜 둔 문제 중에서 문장이 같은 것
+    func card(sentence: String) -> Card? { return cards.first { $0.q == sentence } }
 
     func reload() {
         let parsed = (try? String(contentsOf: Deck.file, encoding: .utf8)).map(parseCards) ?? []
@@ -305,8 +329,8 @@ final class Deck {
 
     // 시험범위(Anki)를 골랐을 때도 내 O/X 문제를 3문제에 1문제꼴로 섞을지
     var mixOX: Bool {
-        get { return UserDefaults.standard.object(forKey: "mixOX") as? Bool ?? true }
-        set { UserDefaults.standard.set(newValue, forKey: "mixOX") }
+        get { return Deck.store.object(forKey: "mixOX") as? Bool ?? true }
+        set { Deck.store.set(newValue, forKey: "mixOX") }
     }
 
     // 가져오기로 만들어 둔 anki.tsv 를 읽는다. 한 줄: id, 범위, 단원, 문장, 해설 (탭 구분)
@@ -328,7 +352,7 @@ final class Deck {
 
     func setScope(_ s: Set<String>, save: Bool = true) {
         scope = s
-        if save { UserDefaults.standard.set(Array(s).sorted(), forKey: "scope") }
+        if save { Deck.store.set(Array(s).sorted(), forKey: "scope") }
         rebuildPool()
     }
 
@@ -395,7 +419,7 @@ final class Deck {
         var s = stats[c.statKey] ?? [0, 0]
         if Deck.reviewsOn && c.cloze == nil {
             review[c.statKey] = Deck.nextReview(review[c.statKey], correct: correct, wrongBefore: s[1] > 0, today: Deck.dayNumber())
-            UserDefaults.standard.set(review, forKey: "review")
+            Deck.store.set(review, forKey: "review")
         }
         s[correct ? 0 : 1] += 1
         stats[c.statKey] = s
@@ -406,7 +430,7 @@ final class Deck {
         today[correct ? 0 : 1] += 1
         dayLog[day] = today
         if dayLog.count > 400, let oldest = dayLog.keys.min() { dayLog[oldest] = nil }
-        let d = UserDefaults.standard
+        let d = Deck.store
         d.set(dayLog, forKey: "dayLog")
         d.set(stats, forKey: "stats")
         d.set(day, forKey: "day")
