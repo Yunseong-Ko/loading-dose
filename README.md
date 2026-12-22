@@ -68,6 +68,7 @@ mac/main.swift, mac/build.sh                     Mac 앱 (AppKit, 외부 의존�
 mac/quiz.swift                                   카드 화면·로딩 감지 (Loading Dose 와 Omogi 공용)
 mac/deck.swift                                   문항·고르기·기록 (화면 없음, 공용)
 omogi/                                           Omogi — 따로 나온 펫 앱 (아래 설명)
+ios/                                             Omogi iPhone 앱과 위젯 (공개 전, docs/ios-testflight.md)
 packs/kmle.txt                                   기본 제공 퀴즈 원본
 packs/parts/                                     과목별 문항 파일
 tools/merge_pack.py                              parts → kmle.txt (형식·중복 검사)

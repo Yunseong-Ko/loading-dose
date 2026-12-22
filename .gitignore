@@ -8,3 +8,5 @@ ios/App/Info.plist
 ios/Widget/Info.plist
 ios/build/
 ios/build.log
+ios/build-release/
+ios/release.log

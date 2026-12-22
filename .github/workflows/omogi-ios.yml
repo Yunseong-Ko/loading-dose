@@ -39,3 +39,13 @@ jobs:
         with:
           name: ios-pages
           path: ios/build/shots
+
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Release build, icon and link checks
+        run: bash ios/ci-release.sh
