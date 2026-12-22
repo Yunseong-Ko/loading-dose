@@ -862,6 +862,68 @@ namespace Omogi
         /// 자체 점검 중인지 (네트워크를 쓰는 일은 하지 않는다)
         public static bool Running;
 
+        /// 복습 간격·틀린 문제 노트·목표: 이 기능 전의 state.json 을 빈 폴더에 두고, 그대로 읽히는지와 규칙을 본다.
+        static void CheckReview(Action<string, bool> check, string dir)
+        {
+            Func<int[], bool, bool, int[]> next = (prev, right, before) => Deck.NextReview(prev, right, before, 100);
+            Func<int[], int, int, bool> same = (r, step, day) => r.Length == 2 && r[0] == step && r[1] == day;
+            check("복습 간격: 틀리면 내일, 맞히면 3→7→14→30→60일, 때가 되기 전에는 그대로",
+                same(next(null, false, false), 0, 101) && same(next(new[] { 4, 200 }, false, true), 0, 101)
+                && same(next(new[] { 0, 100 }, true, true), 1, 103) && same(next(new[] { 1, 100 }, true, true), 2, 107)
+                && same(next(new[] { 2, 99 }, true, true), 3, 114) && same(next(new[] { 4, 100 }, true, true), 5, 160)
+                && same(next(new[] { 5, 100 }, true, true), 5, 160) && same(next(new[] { 1, 102 }, true, true), 1, 102)
+                && same(next(null, true, false), 2, 107) && same(next(null, true, true), 1, 103));
+            Func<int, string> ago = n => DateTime.Now.Date.AddDays(-n).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            check("연속 기록: 오늘 포함, 오늘 아직이면 어제까지, 거르면 0",
+                Deck.StreakOf(new Dictionary<string, int[]> { { ago(0), new[] { 1, 0 } }, { ago(1), new[] { 0, 1 } }, { ago(3), new[] { 1, 1 } } }, DateTime.Now) == 2
+                && Deck.StreakOf(new Dictionary<string, int[]> { { ago(1), new[] { 0, 1 } }, { ago(2), new[] { 2, 2 } } }, DateTime.Now) == 2
+                && Deck.StreakOf(new Dictionary<string, int[]> { { ago(2), new[] { 1, 0 } } }, DateTime.Now) == 0);
+
+            string real = Config.Dir;
+            try
+            {
+                Config.Dir = Path.Combine(dir, "data-old");
+                Directory.CreateDirectory(Config.Dir);
+                var blank = new Deck();
+                Card first = blank.Pick(), second = blank.Pick();
+                string file = Path.Combine(Config.Dir, "state.json");
+                // 0.5.0 이 쓰던 칸만 있는 파일
+                File.WriteAllText(file, Json.Write(new Dictionary<string, object>
+                {
+                    { "packOff", new List<string>() },
+                    { "day", ago(0) },
+                    { "dayDone", 7 },
+                    { "streak", 3 },
+                    { "stats", new Dictionary<string, int[]> { { first.Q, new[] { 4, 1 } }, { second.Q, new[] { 0, 3 } } } },
+                    { "dayLog", new Dictionary<string, int[]> { { ago(0), new[] { 5, 2 } }, { ago(1), new[] { 4, 4 } } } },
+                }), new UTF8Encoding(false));
+                var old = new Deck();
+                List<Deck.WrongItem> note = old.WrongNote;
+                check("예전 기록이 그대로 읽힘 (오늘 " + old.TodayCount + ", 연속 정답 " + old.Streak + ", " + old.DayStreak + "일 연속, 목표 " + old.DailyGoal + ")",
+                    old.TodayCount == 7 && old.Streak == 3 && old.DayStreak == 2 && old.DailyGoal == 20 && old.TopicStats.Sum(t => t.Right) == 4 && old.TopicStats.Sum(t => t.Wrong) == 4
+                    && note.Count == 1 && note[0].Card.Q == second.Q && note[0].InDays == null && note[0].Wrong == 3);
+                old.Record(first, false);
+                old.DailyGoal = 50;
+                var saved = new Deck();
+                note = saved.WrongNote;
+                bool early = false;
+                for (int i = 0; i < 300; i++) if (saved.Pick().Q == first.Q) early = true;
+                check("틀리면 노트에 들어가고 내일 다시, 저장했다 읽어도 같고, 때가 되기 전에는 내지 않음",
+                    note.Count == 2 && note[0].Card.Q == first.Q && note[0].InDays == 1 && saved.DailyGoal == 50 && saved.TodayCount == 8 && saved.DayLog[ago(1)].SequenceEqual(new[] { 4, 4 }) && !early);
+
+                // 때가 된 문제: 자주 나오고, 맞히면 노트에서 빠진다.
+                IDictionary<string, object> j = Json.Parse(File.ReadAllText(file, Encoding.UTF8));
+                j["review"] = new Dictionary<string, int[]> { { first.Q, new[] { 1, Deck.DayNumber(DateTime.Now) } } };
+                File.WriteAllText(file, Json.Write(j), new UTF8Encoding(false));
+                var due = new Deck();
+                int hits = 0;
+                for (int i = 0; i < 400; i++) if (due.Pick().Q == first.Q) hits++;
+                due.Record(first, true);
+                check("때가 된 문제는 자주 나오고 (400번 중 " + hits + "), 두 번째로 맞히면 노트에서 빠짐", hits > 80 && hits < 200 && due.WrongNote.All(w => w.Card.Q != first.Q));
+            }
+            finally { Config.Dir = real; }
+        }
+
         public static int Run(string dir)
         {
             Running = true;
@@ -1274,7 +1336,7 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         check("기록 화면 " + sf.ContentSize.Width + "x" + sf.ContentSize.Height + ", 메뉴 불 \"" + hub.NavLit + "\", 탭 " + string.Join(" | ", sf.TabTitles)
                             + (hubBad == null ? "" : " — " + hubBad) + (statsBad == null ? "" : " — " + statsBad),
                             hubBad == null && statsBad == null && hub.ShownPage == sf && hub.NavLit == "기록" && sf.ContentSize.Height > 300
-                            && sf.Tab == 0 && sf.TabLit == 0 && sf.TabTitles.SequenceEqual(new[] { "과목별", "날짜별" }) && sf.TopicHeatCount == 1 && sf.DayHeatCount == 0);
+                            && sf.Tab == 0 && sf.TabLit == 0 && sf.TabTitles.SequenceEqual(new[] { "과목별", "날짜별", "틀린 문제" }) && sf.TopicHeatCount == 1 && sf.DayHeatCount == 0);
                         // 날짜별 탭으로 바꾸면 과목별 히트맵은 사라지고 날짜별만 보인다.
                         sf.SelectTab(1);
                         hubBad = hub.Problem();
@@ -1282,6 +1344,14 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         hub.Snapshot(Path.Combine(dir, "window-stats-days.png"));
                         check("기록 탭 바꾸기: 날짜별만 보임 (" + sf.ContentSize.Width + "x" + sf.ContentSize.Height + ")" + (hubBad == null ? "" : " — " + hubBad) + (statsBad == null ? "" : " — " + statsBad),
                             hubBad == null && statsBad == null && sf.Tab == 1 && sf.TabLit == 1 && sf.TopicHeatCount == 0 && sf.DayHeatCount == 1 && sf.ContentSize.Height > 150);
+                        // 틀린 문제 탭: 위에서 틀린 문제가 모여 있다.
+                        sf.SelectTab(2);
+                        hubBad = hub.Problem();
+                        statsBad = Theme.FitProblem(sf);
+                        hub.Snapshot(Path.Combine(dir, "window-stats-wrong.png"));
+                        check("틀린 문제 노트 " + deck.WrongNote.Count + "개, 홈 \"" + deck.GoalLine + "\"" + (hubBad == null ? "" : " — " + hubBad) + (statsBad == null ? "" : " — " + statsBad),
+                            hubBad == null && statsBad == null && sf.Tab == 2 && sf.TabLit == 2 && deck.WrongNote.Count >= 1 && deck.DayStreak == 1 && sf.TopicHeatCount == 0 && sf.DayHeatCount == 0);
+                        CheckReview(check, dir);
                         sf.SelectTab(0);
                         check("기록 탭 되돌리기: 과목별만 보임", sf.Tab == 0 && sf.TopicHeatCount == 1 && sf.DayHeatCount == 0 && hub.Problem() == null);
                         // 과목 고르기: 홈에 딸린 화면이라 메뉴는 "홈" 에 불이 켜진다.

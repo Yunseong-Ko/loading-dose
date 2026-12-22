@@ -341,7 +341,7 @@ namespace Omogi
         {
             string text, action;
             Banner(out text, out action);
-            return string.Join("|", new[] { text, action, StudyTitle, LetterTitle, TodayLine, Wardrobe.CorrectToday.ToString(), Dpi.K.ToString(),
+            return string.Join("|", new[] { text, action, StudyTitle, LetterTitle, TodayLine, app.Quiz.Deck.GoalLine, Wardrobe.CorrectToday.ToString(), Dpi.K.ToString(),
                 Dpi.TestArea.ToString(), HubForm.PageRoom.ToString(), Wardrobe.WornNames });
         }
 
@@ -411,7 +411,8 @@ namespace Omogi
             var study = new PillButton(StudyTitle, () => app.ToggleStudy()) { Primary = !Study.Studying };
             Size studyNeed = new[] { "공부 시작", "공부 끝" }.Select(t => new PillButton(t).TextNeed()).Aggregate((a, b) => new Size(Math.Max(a.Width, b.Width), Math.Max(a.Height, b.Height)));
             study.Size = new Size(Math.Max(Dpi.S(116), studyNeed.Width), Math.Max(Dpi.S(36), studyNeed.Height));
-            Txt small = Theme.Text(Study.Studying ? "공부 중" : "오늘", 8.25f, true, Study.Studying ? Theme.Good : Theme.Ink2);
+            Txt small = Theme.Text((Study.Studying ? "공부 중" : "오늘") + " · " + app.Quiz.Deck.GoalLine, 8.25f, true, Study.Studying ? Theme.Good : Theme.Ink2)
+                .Within(Math.Max(1, inner - Dpi.S(18) * 2 - study.Width - Dpi.S(10)));
             Txt big = Theme.Text(Wardrobe.CorrectToday + "문제", 18f, true);
             small.Location = new Point(Dpi.S(18), Dpi.S(11));
             big.Location = new Point(Dpi.S(18), small.Bottom + Dpi.S(2));
