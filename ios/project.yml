@@ -38,6 +38,7 @@ targets:
     templates: [Shared]
     sources:
       - path: App
+      - path: Widget/WidgetViews.swift      # 첫 실행 안내에 위젯 그림을 보여 주고, 검사도 이 화면을 본다
     dependencies:
       - target: OmogiWidget
     info:
