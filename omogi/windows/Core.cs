@@ -16,7 +16,7 @@ namespace Omogi
 {
     static class AppInfo
     {
-        public const string Version = "0.5.0";
+        public const string Version = "0.5.1";
         public const string Credit = "제작자: @hi20010205";
     }
 
@@ -125,7 +125,7 @@ namespace Omogi
             return fallback;
         }
 
-        public static void Set(string key, bool value)
+        public static void Set(string key, object value)
         {
             Load();
             data[key] = value;
@@ -137,6 +137,23 @@ namespace Omogi
         public static bool HabitsOn { get { return Get("habitsOn", true); } set { Set("habitsOn", value); } }
         public static bool QuizEnterOn { get { return Get("quizEnterOn", false); } set { Set("quizEnterOn", value); } }
         public static bool QuizBringOn { get { return Get("quizBringOn", false); } set { Set("quizBringOn", value); } }
+        /// 문제 카드를 끌어다 둔 자리: 위쪽 변의 가운데 (화면 좌표). 옮긴 적이 없으면 null.
+        public static System.Drawing.Point? QuizCardSpot
+        {
+            get
+            {
+                Load();
+                double x, y;
+                if (!Json.Number(data, "quizCardX", out x) || !Json.Number(data, "quizCardY", out y)) return null;
+                return new System.Drawing.Point((int)x, (int)y);
+            }
+            set
+            {
+                if (value == null) return;
+                Set("quizCardX", value.Value.X);
+                Set("quizCardY", value.Value.Y);
+            }
+        }
         public static bool Welcomed { get { return Get("welcomed", false); } set { Set("welcomed", value); } }
         /// 새 버전이 나왔는지 하루에 한 번 알아본다 (알리기만 하고, 알아서 깔지는 않는다).
         public static bool UpdateAutoCheck { get { return Get("update.autoCheck", true); } set { Set("update.autoCheck", value); } }

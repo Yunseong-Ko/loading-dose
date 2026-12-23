@@ -151,6 +151,64 @@ final class AppController: NSObject, NSApplicationDelegate, NSMenuDelegate {
             }
             return
         }
+        // 동작 확인용: 문제 카드를 끌어서 옮긴다. 저장된 자리는 끝나고 되돌린다.
+        if args.contains("--card-selftest") {
+            let key = "quizCardSpot", saved = UserDefaults.standard.object(forKey: key)
+            UserDefaults.standard.removeObject(forKey: key)
+            func check(_ name: String, _ ok: Bool) { print(ok ? "PASS" : "FAIL", name) }
+            func stored() -> [Double]? { return UserDefaults.standard.array(forKey: key) as? [Double] }
+            func drag(_ ui: QuizUI, _ dx: CGFloat, _ dy: CGFloat) {
+                let c = CGPoint(x: ui.panel.frame.midX, y: ui.panel.frame.maxY - 5)
+                ui.dragBegan(at: c); ui.dragMoved(to: CGPoint(x: c.x + dx, y: c.y + dy)); ui.dragEnded()
+            }
+            let vf = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+            let ui = QuizUI(deck: Deck())
+            ui.showStandalone(title: "점검")
+            RunLoop.main.run(until: Date().addingTimeInterval(0.5))
+            let start = ui.panel.frame
+            check("처음에는 위쪽 가운데", abs(start.midX - vf.midX) <= 1 && abs(start.maxY - (vf.maxY - 10)) <= 1)
+            check("가운데에서는 오모기가 왼쪽", !ui.perch.right)
+            check("빈 곳은 끌기, 버튼은 누르기", {
+                let v = ui.panel.contentView!
+                var buttons = 0, back = 0
+                for x in stride(from: CGFloat(4), to: v.bounds.width, by: 6) {
+                    for y in stride(from: CGFloat(4), to: v.bounds.height, by: 6) {
+                        let h = v.hitTest(NSPoint(x: x, y: y))
+                        if h is NSButton { buttons += 1 } else if h === v { back += 1 }
+                    }
+                }
+                return buttons > 20 && back > 20
+            }())
+            drag(ui, 2, 1)
+            check("살짝 누르면 그대로", ui.panel.frame == start && stored() == nil)
+            drag(ui, -120, -200)
+            check("끈 만큼 옮겨짐", ui.panel.frame == start.offsetBy(dx: -120, dy: -200) && stored() != nil)
+            drag(ui, -9000, 0)
+            check("화면 밖으로 끌면 안으로 들어옴", NSScreen.screens.contains { $0.visibleFrame.contains(ui.panel.frame) })
+            check("왼쪽 끝에서는 오모기가 오른쪽", ui.perch.right && ui.perch.point.x > ui.panel.frame.maxX)
+            // 풀이 기록을 남기지 않게, 답하는 대신 접힌 카드를 아래 끝에 두고 펼친다.
+            let small = QuizUI(deck: Deck())
+            small.show(ask: "")
+            drag(small, 0, -9000)
+            let low = small.panel.frame
+            small.hide()
+            ui.hide()
+            let wide = QuizUI(deck: Deck())
+            wide.showStandalone(title: "점검")
+            check("아래 끝에서 문제가 펼쳐져도 화면 안", wide.panel.frame.height > low.height && NSScreen.screens.contains { $0.visibleFrame.contains(wide.panel.frame) })
+            drag(wide, 60, 150)
+            let last = wide.panel.frame
+            let again = QuizUI(deck: Deck())
+            again.showStandalone(title: "점검")
+            check("다시 켜도 그 자리", abs(again.panel.frame.midX - last.midX) <= 1 && abs(again.panel.frame.maxY - last.maxY) <= 1)
+            UserDefaults.standard.set([-99999.0, -99999.0], forKey: key)
+            let lost = QuizUI(deck: Deck())
+            lost.showStandalone(title: "점검")
+            check("그 모니터가 없으면 위쪽 가운데", abs(lost.panel.frame.midX - vf.midX) <= 1 && abs(lost.panel.frame.maxY - (vf.maxY - 10)) <= 1)
+            UserDefaults.standard.set(saved, forKey: key)
+            NSApp.terminate(nil)
+            return
+        }
         loadTuning()
         buildMenu()
         buildMainMenu()

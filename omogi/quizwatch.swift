@@ -64,8 +64,9 @@ final class QuizWatcher {
         pet.comboGrowth = true
         pet.perchTarget = { [weak self] in
             guard let s = self, s.ui.visible else { return nil }
-            let f = s.ui.panel.frame
-            return CGPoint(x: f.minX - 34, y: f.maxY - 60)
+            let p = s.ui.perch
+            s.pet.perchRight = p.right
+            return p.point
         }
         ui.onShow = { [weak pet] in pet?.goToCard() }
         ui.onAnswer = { [weak pet] correct in pet?.react(correct: correct) }

@@ -395,6 +395,8 @@ final class Pet: NSObject {
 
     /// 카드 옆에 앉을 자리(발바닥 좌표). 카드가 없으면 nil.
     var perchTarget: (() -> CGPoint?)?
+    /// 카드 오른쪽에 앉는지 (카드가 화면 왼쪽 끝에 있을 때)
+    var perchRight = false
     /// 카드가 떠 있을 때만 나타난다 (Loading Dose). 돌아다니기·습관 알림·집어 옮기기는 하지 않는다.
     var cardOnly = false
     private var offstageY: CGFloat = 0            // cardOnly: 화면 밖에서 드나드는 높이 (카드에 가까운 쪽 가장자리 바깥)
@@ -1196,8 +1198,11 @@ final class Pet: NSObject {
                 }
             }
         case .perch:
-            // 몸이 커져도 카드를 가리지 않게, 커진 만큼 왼쪽으로 물러난다.
-            if let target = perchTarget?() { pos = CGPoint(x: target.x - (growth - 1) * 26, y: target.y) } else { goHome() }
+            // 몸이 커져도 카드를 가리지 않게, 커진 만큼 카드 반대쪽으로 물러난다.
+            if let target = perchTarget?() {
+                pos = CGPoint(x: target.x + (growth - 1) * (perchRight ? 26 : -26), y: target.y)
+                faceRight = !perchRight
+            } else { goHome() }
             frame = Int(now / 0.9) % 2 == 0 ? .sit0 : .sit1
         }
 

@@ -343,7 +343,7 @@ namespace Omogi
     }
 
     // ───────────────────── 카드 창 ─────────────────────
-    // 화면 위 가운데에 뜨는 알약. 질문 카드로 펼쳐졌다가 다시 알약으로 접힌다.
+    // 질문 카드로 펼쳐졌다가 다시 접히는 알약. 처음에는 화면 위 가운데에 뜨고, 끌어서 옮기면 다음부터 그 자리에 뜬다.
     // 포커스를 뺏지 않는다 (입력 중인 창이 그대로 활성 상태로 남는다).
     class QuizForm : Form
     {
@@ -381,6 +381,9 @@ namespace Omogi
         bool correct, picked;
         Rectangle area;
         Rectangle rO, rX, rNext, rClose;
+        Point? spot = Settings.QuizCardSpot;    // 옮겨 둔 자리 (카드 크기가 문제마다 달라서 위쪽 변의 가운데)
+        Point? grab;                            // 끌기를 시작한 곳 (창 안 좌표)
+        bool dragging;
         DateTime? nextAt, collapseAt, hideAt;
         float angle;
         string title = "";
@@ -532,6 +535,7 @@ namespace Omogi
             nextAt = collapseAt = hideAt = null;
             anim.Stop();
             if (!Visible) return;
+            EndDrag();
             Hide();
             if (OnHide != null) OnHide();
         }
@@ -614,8 +618,29 @@ namespace Omogi
         {
             int w = CardWidth, h;
             using (Graphics g = CreateGraphics()) h = Compose(g, false);
-            Bounds = new Rectangle(area.Left + (area.Width - w) / 2, area.Top + Px(10), w, h);
+            Bounds = Place(w, h);
             Invalidate();
+        }
+
+        /// 카드를 둘 자리. 옮긴 적이 없거나 그 모니터가 지금 없으면 화면 위 가운데.
+        Rectangle Place(int w, int h)
+        {
+            Screen on = spot == null ? null : Array.Find(Screen.AllScreens, s => s.Bounds.Contains(spot.Value));
+            if (on == null && spot != null && grab != null) on = Screen.FromControl(this);     // 끌다가 위쪽 변이 화면 밖으로 나간 경우
+            if (on == null) return new Rectangle(area.Left + (area.Width - w) / 2, area.Top + Px(10), w, h);
+            Rectangle wa = on.WorkingArea;
+            int x = Math.Max(wa.Left, Math.Min(spot.Value.X - w / 2, wa.Right - w));
+            int y = Math.Max(wa.Top, Math.Min(spot.Value.Y, wa.Bottom - h));
+            return new Rectangle(x, y, w, h);
+        }
+
+        /// 오모기가 앉을 자리: 카드 왼쪽 위. 왼쪽에 자리가 없으면 오른쪽 위.
+        public PointF Perch(out bool right)
+        {
+            Rectangle wa = Screen.FromControl(this).WorkingArea;
+            int room = Left - wa.Left;
+            right = room < 200 * S && wa.Right - Right > room;
+            return new PointF(right ? Right + 34 * S : Left - 34 * S, Math.Min(wa.Bottom, Top + 60 * S));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -791,14 +816,59 @@ namespace Omogi
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Button != MouseButtons.Left || mode == Mode.Pill) return;
-            if (rClose.Contains(e.Location)) { HideCard(); return; }
-            if (mode == Mode.Ask)
+            if (e.Button != MouseButtons.Left) return;
+            if (mode != Mode.Pill)
             {
-                if (rO.Contains(e.Location)) Answer(true);
-                else if (rX.Contains(e.Location)) Answer(false);
+                if (rClose.Contains(e.Location)) { HideCard(); return; }
+                if (mode == Mode.Ask && rO.Contains(e.Location)) { Answer(true); return; }
+                if (mode == Mode.Ask && rX.Contains(e.Location)) { Answer(false); return; }
+                if (mode == Mode.Graded && rNext.Contains(e.Location)) { NextNow(); return; }
             }
-            else if (mode == Mode.Graded && rNext.Contains(e.Location)) NextNow();
+            grab = e.Location;      // 버튼이 아닌 곳을 누르고 끌면 카드가 따라온다
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (grab == null) return;
+            int dx = e.X - grab.Value.X, dy = e.Y - grab.Value.Y;
+            if (!dragging && Math.Abs(dx) + Math.Abs(dy) < Px(5)) return;      // 살짝 누른 것은 옮긴 것으로 치지 않는다
+            dragging = true;
+            Location = new Point(Left + dx, Top + dy);
+            spot = new Point(Left + Width / 2, Top);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            EndDrag();
+        }
+
+        protected override void OnMouseCaptureChanged(EventArgs e)
+        {
+            base.OnMouseCaptureChanged(e);
+            EndDrag();
+        }
+
+        void EndDrag()
+        {
+            if (dragging)
+            {
+                Bounds = Place(Width, Height);      // 화면 밖으로 나간 만큼 안으로 들인다
+                spot = new Point(Left + Width / 2, Top);
+                Settings.QuizCardSpot = spot;
+            }
+            dragging = false;
+            grab = null;
+        }
+
+        /// 자체 점검용: 머리줄을 누르고 끌었다가 놓는다.
+        public void TestDrag(int dx, int dy)
+        {
+            var from = new Point(Width / 2, Px(6));
+            OnMouseDown(new MouseEventArgs(MouseButtons.Left, 1, from.X, from.Y, 0));
+            OnMouseMove(new MouseEventArgs(MouseButtons.Left, 0, from.X + dx, from.Y + dy, 0));
+            OnMouseUp(new MouseEventArgs(MouseButtons.Left, 1, from.X, from.Y, 0));
         }
 
         /// "다음 문제"를 눌렀을 때
@@ -849,8 +919,7 @@ namespace Omogi
             pet.PerchTarget = () =>
             {
                 if (!Ui.IsOpen) return null;
-                float s = Ui.UiScale;
-                return new PointF(Ui.Left - 34 * s, Ui.Top + 60 * s);
+                return Ui.Perch(out pet.PerchRight);
             };
             Ui.OnShow = () => { UpdateHook(); pet.GoToCard(); };
             Ui.OnAnswer = correct => pet.React(correct);
