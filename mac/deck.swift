@@ -216,7 +216,7 @@ final class Deck {
     var wrongNote: [WrongItem] {
         let today = Deck.dayNumber()
         var out: [WrongItem] = [], seen: Set<String> = []
-        for c in ownAll + builtin {
+        for c in ownAll + builtin where !isFlagged(c.q) {
             guard let s = stats[c.statKey], s.count >= 2, s[1] > 0, seen.insert(c.statKey).inserted else { continue }
             if let r = review[c.statKey], r.count == 2 {
                 if r[0] < 2 { out.append(WrongItem(card: c, wrong: s[1], inDays: max(0, r[1] - today))) }
@@ -229,7 +229,7 @@ final class Deck {
     /// 오늘 다시 볼 때가 된 문제 수 (켜 둔 문제 중)
     var dueCount: Int {
         let today = Deck.dayNumber()
-        return cards.filter { isDue($0, today) }.count
+        return cards.filter { isDue($0, today) && !isFlagged($0.q) }.count
     }
     private func isDue(_ c: Card, _ today: Int) -> Bool {
         guard let r = review[c.statKey], r.count == 2 else { return false }
@@ -237,9 +237,21 @@ final class Deck {
     }
 
     // ── 이상하다고 표시한 문항 (iPhone 앱만 쓴다) ──
-    func isFlagged(_ q: String) -> Bool { return false }
-    func flag(_ c: Card, _ on: Bool) {}
-    var flaggedCards: [Card] { return [] }
+    /// [과목, 문장], 표시한 순서. 표시한 문장은 어느 과목에서도 새로 내지 않고 틀린 문제 노트에서도 뺀다.
+    private var flags: [[String]] = [] { didSet { flaggedQ = Set(flags.map { $0[1] }) } }
+    private var flaggedQ: Set<String> = []
+    func isFlagged(_ q: String) -> Bool { return flaggedQ.contains(q) }
+    func flag(_ c: Card, _ on: Bool) {
+        guard isFlagged(c.q) != on else { return }
+        if on { flags.append([c.topic, c.q]) } else { flags.removeAll { $0[1] == c.q } }
+        Deck.store.set(flags, forKey: "flagged")
+    }
+    /// 표시한 문항들. 앱이 바뀌어 없어진 문장은 뺀다.
+    var flaggedCards: [Card] {
+        guard !flags.isEmpty else { return [] }
+        let known = Dictionary(grouping: builtin.filter { isFlagged($0.q) }, by: { $0.q })
+        return flags.compactMap { f in known[f[1]].flatMap { same in same.first { $0.topic == f[0] } ?? same.first } }
+    }
 
     /// 하루에 풀 문제 수 (표시만 한다)
     var dailyGoal: Int {
@@ -315,6 +327,7 @@ final class Deck {
         streak = d.integer(forKey: "streak")
         scope = Set(d.stringArray(forKey: "scope") ?? [])
         packOff = Set(d.stringArray(forKey: "packOff") ?? [])
+        flags = (d.object(forKey: "flagged") as? [[String]] ?? []).filter { $0.count == 2 }
         ownOff = Set(d.stringArray(forKey: "ownOff") ?? [])
         reload()
     }
@@ -378,7 +391,8 @@ final class Deck {
         if !pool.isEmpty && !(mixOX && hasOwnCards && Int.random(in: 0..<3) == 0) { return pickCloze() }
         // 틀린 문제일수록 자주, 많이 맞힌 문제일수록 드물게.
         // 시험범위(Anki)에 섞어 낼 때는 내 문제에서만, 아니면 내 문제 + 기본 제공 퀴즈에서 뽑는다.
-        let source = pool.isEmpty ? cards : own
+        let all = pool.isEmpty ? cards : own, open = all.filter { !isFlagged($0.q) }
+        let source = open.isEmpty ? all : open               // 켜 둔 문제를 모두 이상하다고 표시했으면 어쩔 수 없이 다시 낸다
         var candidates = source.count > 1 ? source.filter { $0.q != lastQ } : source
         if Deck.reviewsOn {
             // 다시 볼 때가 된 문제가 있으면 두 번에 한 번은 그중에서 낸다. 때가 안 된 문제는 다른 문제가 남아 있는 한 내지 않는다.

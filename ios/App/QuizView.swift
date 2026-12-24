@@ -26,8 +26,8 @@ struct QuizView: View {
         .sheet(isPresented: $model.settings) { SettingsView() }
         .foregroundStyle(Look.ink)
         .background(Look.bg.ignoresSafeArea())
-        .onChange(of: s) { _, now in
-            guard case .answered = now.mode else { return }
+        .onChange(of: s) { was, now in
+            guard case .answered = now.mode, was.mode != now.mode || was.ticket != now.ticket else { return }
             AccessibilityNotification.Announcement("\(now.headline). \(now.why)").post()
         }
     }
@@ -50,6 +50,12 @@ struct QuizView: View {
                 Text(s.headline).font(Look.text(.headline, .bold)).foregroundStyle(correct ? Look.good : Look.bad)
                 Text(s.why).font(Look.text(.body)).fixedSize(horizontal: false, vertical: true)
                 if let got = s.earnedText { Text(got).font(Look.text(.footnote, .bold)) }
+                Button { model.toggleFlag() } label: {
+                    Label(s.flagged ? "이상하다고 표시함 · 다시 안 나와요" : "이 문항이 이상해요", systemImage: s.flagged ? "flag.fill" : "flag")
+                        .font(Look.text(.footnote, .bold)).frame(minHeight: 44, alignment: .leading).contentShape(Rectangle())
+                }
+                .buttonStyle(.plain)
+                .accessibilityHint(s.flagged ? "누르면 표시를 풀어요" : "누르면 이 문항이 다시 나오지 않아요")
             }
         }
         .card()

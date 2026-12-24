@@ -102,6 +102,7 @@ final class QuizSession {
         s.why = c.why
         s.answer = c.a
         s.earned = n.earned
+        s.flagged = deck.isFlagged(c.q)
         return s
     }
 
@@ -144,10 +145,10 @@ final class QuizSession {
         return (store.dictionary(forKey: "placeLog") as? [String: [Int]] ?? [:]).filter { $0.value.count == 2 }
     }
 
-    /// 푼 기록·복습·꼬마 뱁새·옷·배지를 모두 지운다. 과목·목표·알림·안내 확인은 남긴다.
+    /// 푼 기록·복습·꼬마 뱁새·옷·배지·이상하다고 표시한 문항을 모두 지운다. 과목·목표·알림·안내 확인은 남긴다.
     func eraseAll() -> Bool {
         let done: Void? = try? run {
-            for k in ["stats", "review", "day", "dayDone", "dayLog", "streak", "now", "placeLog"] + store.keys.filter({ $0.hasPrefix("wardrobe.") }) {
+            for k in ["stats", "review", "day", "dayDone", "dayLog", "streak", "now", "placeLog", "flagged"] + store.keys.filter({ $0.hasPrefix("wardrobe.") }) {
                 store.removeObject(forKey: k)
             }
             deck.reloadRecords()

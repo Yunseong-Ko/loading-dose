@@ -153,6 +153,9 @@ import XCTest
         m.answer(!m.snap.answer)
         XCTAssertTrue(Pictures.screen(QuizView().environmentObject(m), "app-answer"))
         XCTAssertTrue(Pictures.screen(QuizView().environmentObject(m).environment(\.dynamicTypeSize, .accessibility3), "app-answer-bigtext"))
+        m.toggleFlag()
+        XCTAssertTrue(Pictures.screen(QuizView().environmentObject(m), "app-answer-flagged"))
+        XCTAssertTrue(Pictures.screen(NavigationStack { FlaggedView() }.environmentObject(m), "app-flagged"))
     }
 }
 

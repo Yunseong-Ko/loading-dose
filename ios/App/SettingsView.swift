@@ -40,6 +40,9 @@ struct SettingsView: View {
                         .disabled(on && deck.packTopics.count - deck.packOff.count == 1)
                     }
                 } header: { Text("과목") } footer: { Text("적어도 한 과목은 켜 두어야 해요.") }
+                Section {
+                    NavigationLink("표시한 문항 \(deck.flaggedCards.count)개") { FlaggedView() }
+                } header: { Text("이상한 문항") } footer: { Text("\"이 문항이 이상해요\"를 누른 문항이에요. 다시 나오지 않고, 목록을 만들어 보낼 수 있어요.") }
                 Section("안내") {
                     Text(WelcomeView.notice)
                     Text(WelcomeView.apart)
@@ -62,7 +65,7 @@ struct SettingsView: View {
                 Button("모두 지우기", role: .destructive) { eraseFailed = !model.eraseAll() }
                 Button("그만두기", role: .cancel) {}
             } message: {
-                Text("푼 기록, 복습 날짜, 꼬마 뱁새, 옷, 배지가 모두 지워지고 되돌릴 수 없어요.")
+                Text("푼 기록, 복습 날짜, 꼬마 뱁새, 옷, 배지, 표시한 문항이 모두 지워지고 되돌릴 수 없어요.")
             }
         }
         .tint(Look.good)

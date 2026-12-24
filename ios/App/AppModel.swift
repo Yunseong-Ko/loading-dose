@@ -58,8 +58,12 @@ import WidgetKit
         changed(session.current())
         return saved
     }
-    /// 지금 문항을 이상하다고 표시하거나 푼다
-    func toggleFlag() {}
+    /// 화면에 보이는 문항을 이상하다고 표시하거나 푼다. 답한 뒤에만 된다 (해설을 보아야 이상한지 알 수 있다).
+    func toggleFlag() {
+        guard case .answered = snap.mode else { return }
+        let s = snap
+        edit { d, _ in if let c = d.card(sentence: s.q, topic: s.topic) { d.flag(c, !s.flagged) } }
+    }
     @discardableResult func buyAndWear(_ id: String) -> Bool {
         var bought = false
         let saved = edit { _, w in
