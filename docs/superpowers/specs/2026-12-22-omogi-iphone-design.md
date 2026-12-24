@@ -135,7 +135,7 @@
 - 처리방침 웹 주소, 연락용 이메일
 
 ## 10. small-business 플러그인
-출시 전에는 쓰지 않는다. 출시 뒤 리뷰 정리(`review-reputation`), 문의 답장 초안(`ticket-deflector`), 앱스토어 통계 CSV 주간 보고(`report-builder`), 소개 웹페이지 점검(`seo-ai-visibility`)에 쓴다. 홍보는 해마 카드 루틴에 소재만 넘긴다(`docs/cardnews-notes.md`).
+출시 전에는 쓰지 않는다. 출시 뒤 리뷰 정리(`review-reputation`), 문의 답장 초안(`ticket-deflector`), 앱스토어 통계 CSV 주간 보고(`report-builder`), 소개 웹페이지 점검(`seo-ai-visibility`)에 쓴다. 홍보는 인스타그램 @omogi26 개발일지에 쓸 소재만 기록한다(`docs/cardnews-notes.md`).
 
 ## 11. 만드는 사람에게 맡기는 것
 프로젝트 파일 만드는 방식, 번들 ID(한번 정하면 못 바꾸니 정한 뒤 알려 줄 것), 잠금 방식, 앱 안에서 새가 움직이는 정도, 화면 전환과 여백, 테스트 도구.

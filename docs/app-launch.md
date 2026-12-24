@@ -51,7 +51,7 @@
 ## 5. 결제
 | 항목 | 지금 | 할 일 | 근거 |
 |---|---|---|---|
-| 유료 상품 | **없음** | 무료로 내면 할 일 없음 | — |
+| 유료 상품 | **없음. 무료로 내기로 함** (2026-12-23 결정, 앱 내 구입도 없음) | 할 일 없음. 아래 두 줄은 결정이 바뀔 때만 봄 | — |
 | 옷·꼬마 뱁새를 돈으로 팔 때 | — | **앱 내 구입**을 써야 하고, 산 재화는 만료되면 안 되며, 복원 기능 필요 | [지침 3.1.1](https://developer.apple.com/app-store/review/guidelines/#in-app-purchase) |
 | 수수료 | — | 전년도 수익 100만 달러 이하면 소규모 사업자 프로그램으로 15% | [Small Business Program](https://developer.apple.com/app-store/small-business-program/) |
 
