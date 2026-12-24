@@ -2,7 +2,7 @@ name: omogi-ios
 
 on:
   push:
-    branches: [claude/omogi-app-prep]
+    branches: [main, claude/omogi-app-prep]
     paths:
       - 'ios/**'
       - 'tests/ios-logic/**'
