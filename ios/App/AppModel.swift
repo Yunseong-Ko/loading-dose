@@ -7,6 +7,8 @@ import WidgetKit
 
     let session: QuizSession
     @Published var tab = Tab.quiz
+    /// 설정 창이 떠 있는지
+    @Published var settings = false
     @Published private(set) var snap: QuizSnapshot
     /// 첫 실행 안내를 보여 주는 중인지
     @Published private(set) var welcoming: Bool

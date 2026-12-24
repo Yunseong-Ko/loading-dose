@@ -61,6 +61,24 @@ import XCTest
         m.open(URL(string: "omogi://question")!)
         XCTAssertEqual(m.tab, .quiz)
     }
+    func testLinkClosesSettings() {
+        let m = started(folder())
+        m.settings = true
+        m.open(URL(string: "https://example.com/question")!)
+        XCTAssertTrue(m.settings)
+        m.open(URL(string: "omogi://question")!)
+        XCTAssertFalse(m.settings, "위젯을 누르면 설정 창이 문제를 가리지 않는다")
+    }
+    /// 앱을 켜 둔 채 자정을 넘기면 "오늘 푼 문제"가 바로 바뀌어야 한다.
+    func testNewDayRefreshes() {
+        let f = folder(), m = started(f), widget = QuizSession(folder: f)
+        let q = widget.current()
+        _ = widget.answer(true, ticket: q.ticket, place: .widget)
+        XCTAssertEqual(m.snap.doneToday, 0)
+        NotificationCenter.default.post(name: .NSCalendarDayChanged, object: nil)
+        RunLoop.main.run(until: Date().addingTimeInterval(0.2))
+        XCTAssertEqual(m.snap.doneToday, 1, "날짜가 바뀌었다는 알림에 기록을 새로 읽는다")
+    }
     func testNoticeGate() {
         let m = AppModel(session: QuizSession(folder: folder()))
         XCTAssertEqual(m.snap.mode, .needsNotice)

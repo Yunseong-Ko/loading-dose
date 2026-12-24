@@ -75,6 +75,23 @@ try! raw.transaction { raw.set(["t", "예전 판에만 있던 문장", "O", "1"]
 let gone = five.current()
 check("문장이 앱에서 빠졌으면 새 문제, 기록은 그대로", gone.mode == .question && gone.ticket != "t" && gone.doneToday == 5)
 
+// ── 두 과목에 똑같은 문장이 있을 때 ──
+do {
+    let t = started("twin"), twin = "고칼슘혈증의 심전도에서는 QT 간격이 연장된다."
+    let both = t.deck.cards.filter { $0.q == twin }.map { $0.topic }
+    check("같은 문장이 내분비와 종양에 있음", both == ["내분비", "종양"])
+    _ = t.edit { d, _ in for p in d.packTopics where p.name != "종양" { d.togglePack(p.name) } }
+    for _ in 0..<300 where t.current().q != twin { solve(t) }
+    let q = t.current()
+    _ = t.edit { d, _ in d.togglePack("내분비") }
+    check("종양에서 낸 문제는 계속 종양 문제", q.q == twin && q.topic == "종양" && t.current() == q)
+    let had = (Wardrobe.shared.topicCorrect["종양"] ?? 0), other = (Wardrobe.shared.topicCorrect["내분비"] ?? 0)
+    let a = t.answer(q.answer, ticket: q.ticket, place: .app)
+    check("배지도 종양에 쌓임", a.topic == "종양" && a.why == q.why && (Wardrobe.shared.topicCorrect["종양"] ?? 0) == had + 1 && (Wardrobe.shared.topicCorrect["내분비"] ?? 0) == other)
+    _ = t.edit { d, _ in d.togglePack("종양") }
+    check("그 과목을 끄면 새 문제", t.current().ticket != q.ticket && t.current().topic == "내분비")
+}
+
 // ── 못 읽는 파일 · 깨진 파일 ──
 let locked = started("locked")
 solve(locked)
