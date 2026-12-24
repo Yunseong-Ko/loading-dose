@@ -71,7 +71,7 @@ _ = five.edit { d, _ in d.togglePack(old.topic) }
 let changed = five.current()
 check("과목을 끄면 새 문제, 기록은 그대로", changed.mode == .question && changed.q != old.q && changed.topic != old.topic && changed.doneToday == 5 && old.doneToday == 5)
 let raw = FileStore(file: records("five"))
-try! raw.transaction { raw.set(["t", "예전 판에만 있던 문장", "O", "1"], forKey: "now") }
+try! raw.transaction { raw.set(["t", "예전 판에만 있던 문장", "O", "1", old.topic], forKey: "now") }
 let gone = five.current()
 check("문장이 앱에서 빠졌으면 새 문제, 기록은 그대로", gone.mode == .question && gone.ticket != "t" && gone.doneToday == 5)
 

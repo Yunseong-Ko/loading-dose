@@ -314,8 +314,8 @@ final class Deck {
         reload()
     }
 
-    /// 켜 둔 문제 중에서 문장이 같은 것
-    func card(sentence: String) -> Card? { return cards.first { $0.q == sentence } }
+    /// 켜 둔 문제 중에서 문장이 같은 것. 두 과목에 같은 문장이 있을 수 있어 과목을 알면 과목도 맞춘다
+    func card(sentence: String, topic: String? = nil) -> Card? { return cards.first { $0.q == sentence && (topic == nil || $0.topic == topic) } }
 
     func reload() {
         let parsed = (try? String(contentsOf: Deck.file, encoding: .utf8)).map(parseCards) ?? []

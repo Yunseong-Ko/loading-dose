@@ -72,19 +72,19 @@ final class QuizSession {
         return (try? run { body(); return snapshot() }) ?? QuizSnapshot(mode: .unavailable)
     }
 
-    // ── 지금 문제 ── 저장 모양: [표, 문장, 고른 답("" · "O" · "X"), 받은 수]
-    private struct Now { var ticket: String; var sentence: String; var choice: String; var earned: Int }
+    // ── 지금 문제 ── 저장 모양: [표, 문장, 고른 답("" · "O" · "X"), 받은 수, 과목]
+    private struct Now { var ticket: String; var sentence: String; var choice: String; var earned: Int; var topic: String }
     private var now: Now? {
         get {
-            guard let v = store.stringArray(forKey: "now"), v.count == 4 else { return nil }
-            return Now(ticket: v[0], sentence: v[1], choice: v[2], earned: Int(v[3]) ?? 0)
+            guard let v = store.stringArray(forKey: "now"), v.count == 5 else { return nil }
+            return Now(ticket: v[0], sentence: v[1], choice: v[2], earned: Int(v[3]) ?? 0, topic: v[4])
         }
-        set { store.set(newValue.map { [$0.ticket, $0.sentence, $0.choice, String($0.earned)] }, forKey: "now") }
+        set { store.set(newValue.map { [$0.ticket, $0.sentence, $0.choice, String($0.earned), $0.topic] }, forKey: "now") }
     }
 
     private func deal() -> (Now, Card) {
         let c = deck.pick()
-        let n = Now(ticket: UUID().uuidString, sentence: c.q, choice: "", earned: 0)
+        let n = Now(ticket: UUID().uuidString, sentence: c.q, choice: "", earned: 0, topic: c.topic)
         now = n
         return (n, c)
     }
@@ -93,7 +93,7 @@ final class QuizSession {
         var s = QuizSnapshot(mode: .needsNotice, doneToday: deck.doneToday, goal: deck.dailyGoal, wear: Wardrobe.shared.wornRows)
         guard store.bool(forKey: "notice") else { return s }
         // 떠 있던 문장이 없어졌으면(과목을 껐거나 앱이 바뀌었으면) 새 문제를 낸다
-        let (n, c) = now.flatMap { n in deck.card(sentence: n.sentence).map { (n, $0) } } ?? deal()
+        let (n, c) = now.flatMap { n in deck.card(sentence: n.sentence, topic: n.topic).map { (n, $0) } } ?? deal()
         s.mode = n.choice.isEmpty ? .question : .answered(correct: (n.choice == "O") == c.a)
         s.ticket = n.ticket
         s.topic = c.topic
@@ -110,7 +110,7 @@ final class QuizSession {
     func answer(_ choice: Bool, ticket: String, place: Place) -> QuizSnapshot {
         return show {
             guard store.bool(forKey: "notice"), var n = now, n.ticket == ticket, n.choice.isEmpty,
-                  let c = deck.card(sentence: n.sentence) else { return }
+                  let c = deck.card(sentence: n.sentence, topic: n.topic) else { return }
             let correct = choice == c.a
             deck.record(c, correct: correct)
             n.choice = choice ? "O" : "X"

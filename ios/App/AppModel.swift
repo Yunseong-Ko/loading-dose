@@ -1,4 +1,5 @@
 // 앱 화면들이 같이 보는 상태. 기록은 QuizSession 으로만 바꾸고, 바꾼 뒤에는 위젯도 새로 그린다.
+import Combine
 import SwiftUI
 import WidgetKit
 
@@ -21,7 +22,10 @@ import WidgetKit
         let s = session.current()
         snap = s
         welcoming = s.mode == .needsNotice
+        // 앱을 켜 둔 채 자정을 넘긴 때. 앱이 뒤에 있었으면 다시 열 때 refresh 가 불린다
+        newDay = NotificationCenter.default.publisher(for: .NSCalendarDayChanged).receive(on: RunLoop.main).sink { [weak self] _ in self?.refresh() }
     }
+    private var newDay: AnyCancellable?
 
     private func show(_ s: QuizSnapshot) {
         snap = s                          // 같은 값이어도 화면은 다시 그린다 (기록·옷장 탭이 새로 읽은 기록을 본다)
@@ -85,6 +89,7 @@ import WidgetKit
     /// 위젯에서 버튼이 아닌 곳을 누르면 omogi://question 으로 들어온다.
     func open(_ url: URL) {
         guard url.scheme == "omogi", url.host == "question" else { return }
+        settings = false
         tab = .quiz
         refresh()
     }

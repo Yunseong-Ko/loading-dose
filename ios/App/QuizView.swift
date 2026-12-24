@@ -2,7 +2,6 @@ import SwiftUI
 
 struct QuizView: View {
     @EnvironmentObject private var model: AppModel
-    @State private var settings = false
     private var s: QuizSnapshot { return model.snap }
 
     var body: some View {
@@ -20,11 +19,11 @@ struct QuizView: View {
         }
         .safeAreaInset(edge: .bottom) { buttons.padding(.horizontal, 20).padding(.vertical, 12).background(Look.bg) }
         .overlay(alignment: .topTrailing) {
-            Button { settings = true } label: { Image(systemName: "gearshape").font(.title3).frame(width: 44, height: 44) }
+            Button { model.settings = true } label: { Image(systemName: "gearshape").font(.title3).frame(width: 44, height: 44) }
                 .padding(.trailing, 8)
                 .accessibilityLabel("설정")
         }
-        .sheet(isPresented: $settings) { SettingsView() }
+        .sheet(isPresented: $model.settings) { SettingsView() }
         .foregroundStyle(Look.ink)
         .background(Look.bg.ignoresSafeArea())
         .onChange(of: s) { _, now in
