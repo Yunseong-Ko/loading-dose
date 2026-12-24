@@ -2,7 +2,7 @@ name: omogi-mac
 
 on:
   push:
-    branches: [claude/omogi-overnight, claude/omogi-app-prep]
+    branches: [main, claude/omogi-overnight, claude/omogi-app-prep]
     paths:
       - 'omogi/*.swift'
       - 'omogi/build.sh'
