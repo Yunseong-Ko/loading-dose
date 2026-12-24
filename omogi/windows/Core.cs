@@ -80,6 +80,8 @@ namespace Omogi
                 if (w != null && w.Count > 0) StopWords = w.Select(s => s.ToLowerInvariant()).ToList();
                 var x = Json.Strings(j, "stopExclude");
                 if (x != null) StopExclude = x.Select(s => s.ToLowerInvariant()).ToList();
+                var b = Json.Strings(j, "blockSites");
+                if (b != null) FocusRules.Sites = b.Select(s => s.Trim().ToLowerInvariant()).Where(s => s.Length > 0).ToList();
                 double v;
                 if (Json.Number(j, "pendingTimeout", out v) && v > 0) PendingTimeout = v;
                 if (Json.Number(j, "endGrace", out v) && v > 0) EndGrace = v;
@@ -396,6 +398,56 @@ namespace Omogi
                 using (Process p = Process.GetProcessById((int)pid)) return p.ProcessName.ToLowerInvariant();
             }
             catch { return ""; }
+        }
+
+        // ── 집중 모드 ──
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+        [StructLayout(LayoutKind.Sequential)]
+        struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")]
+        static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+        [StructLayout(LayoutKind.Sequential)]
+        struct KEYBDINPUT { public ushort Vk, Scan; public uint Flags, Time; public IntPtr Extra; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct MOUSEINPUT { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
+        [StructLayout(LayoutKind.Explicit)]
+        struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT Mouse; [FieldOffset(0)] public KEYBDINPUT Key; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct INPUT { public uint Type; public INPUTUNION U; }
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern uint SendInput(uint n, INPUT[] inputs, int size);
+
+        public static string WindowTitle(IntPtr hwnd)
+        {
+            var text = new StringBuilder(1024);
+            GetWindowText(hwnd, text, text.Capacity);
+            return text.ToString();
+        }
+
+        public static System.Drawing.Rectangle WindowRect(IntPtr hwnd)
+        {
+            RECT r;
+            return GetWindowRect(hwnd, out r) ? System.Drawing.Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : System.Drawing.Rectangle.Empty;
+        }
+
+        /// Shift, Ctrl, Alt, Windows 키 가운데 하나라도 눌려 있는지
+        public static bool ModifierDown()
+        {
+            return new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(vk => (GetAsyncKeyState(vk) & 0x8000) != 0);
+        }
+
+        /// 맨 앞 창에 Ctrl+W 를 보낸다.
+        public static bool SendCtrlW()
+        {
+            Func<ushort, bool, INPUT> key = (vk, up) =>
+            {
+                var i = new INPUT { Type = 1 };
+                i.U.Key = new KEYBDINPUT { Vk = vk, Flags = up ? 0x0002u : 0u };
+                return i;
+            };
+            var keys = new[] { key(0x11, false), key(0x57, false), key(0x57, true), key(0x11, true) };
+            return SendInput((uint)keys.Length, keys, Marshal.SizeOf(typeof(INPUT))) == keys.Length;
         }
 
         /// 마지막 마우스·키보드 입력 뒤로 지난 시간(초)

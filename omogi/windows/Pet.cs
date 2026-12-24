@@ -3,7 +3,7 @@
 // O/X 카드가 뜨면 카드 옆으로 날아가 정답·오답에 반응하고, 연속으로 맞히면 몸이 커지다가 펑 터진다.
 // 그림은 tools/make_pet_sprites.py 가 만든 omogi/pet/sprites.png (36x28 픽셀 프레임을 가로로 이어 붙인 것).
 // 좌표는 Windows 화면 좌표(아래로 갈수록 y 가 커진다)이고, 펫의 위치는 발바닥 가운데다.
-// Mac 판에 있는 집중 모드 출동과 일정 알림은 이 판에 없다.
+// 집중 모드(Focus.cs)에서는 탭을 닫으러 날아간다. Mac 판에 있는 일정 알림은 이 판에 없다.
 
 using System;
 using System.Collections.Generic;
@@ -433,6 +433,7 @@ namespace Omogi
         enum Mode
         {
             Sit, Hop, Sleep, FlyOut, Perch, FlyHome, Roam, Roll, Held, Fall, Nest, Drink, Eyes, Stretch,
+            Chase, Peck,                             // 집중 모드: 닫을 탭으로 날아감 → 콕콕 쪼고 돌아옴
             Tumble,                                  // 던져져서 바닥을 구르는 중
             Depart, Away, Arrive, Mail, Lost         // 편지 심부름: 화면 밖으로 나감 → 밖에 있음 → 돌아옴 → 물고 기다림 / 잃어버림
         }
@@ -491,7 +492,10 @@ namespace Omogi
         bool carrying;                               // 지금 부리에 편지가 있는지
         Screen errandScreen;
         string mailText = "";                        // 물고 기다리는 동안의 말풍선
-        bool heldFromMail;                           // 물고 있다가 집힌 경우
+        bool heldFromMail;                           // 물고 있다가 집히거나 탭을 닫으러 간 경우
+        Action chaseAct;                             // 쪼는 순간에 할 일 (집중 모드: 탭 닫기)
+        Action chaseDone;                            // 출동이 끝났거나 취소됐을 때
+        Screen chaseHome;                            // 출동하기 전에 있던 화면
         double downAt;
         Point downPos;
         bool holdingQuiz;                            // 물고 있는 것이 편지가 아니라 문제인지
@@ -895,6 +899,8 @@ namespace Omogi
 
         public void Stop()
         {
+            EndChase();
+            heldFromMail = carrying = false;
             foreach (MiniBird m in minis) m.Remove();
             minis.Clear();
             foreach (Visitor v in visitors) v.Remove();
@@ -952,7 +958,9 @@ namespace Omogi
         void PickUp()
         {
             if (!shown || mode == Mode.Away) return;
-            heldFromMail = mode == Mode.Mail;
+            EndChase();
+            heldFromMail = heldFromMail || mode == Mode.Mail;
+            carrying = false;
             Point m = Cursor.Position;
             downAt = Now;
             downPos = m;
@@ -990,12 +998,39 @@ namespace Omogi
         }
 
         // ── 집중 모드: 정해 준 자리로 날아가 콕콕 쪼고(이때 act 실행) 돌아온다 ──
-        public void Chase(PointF target, Action act, Action done) { done(); }
+        public void Chase(PointF target, Action act, Action done)
+        {
+            // 카드 옆에 앉아 있다가도 간다 (답을 기다리며 딴짓하는 때가 바로 막을 때다). 심부름 중이거나 구르거나 부푸는 중이면 미룬다.
+            if (!shown || popAt > 0 || mode == Mode.Chase || mode == Mode.Peck || mode == Mode.Roll || mode == Mode.Held || mode == Mode.Fall
+                || mode == Mode.Tumble || mode == Mode.Depart || mode == Mode.Away || mode == Mode.Arrive) { done(); return; }
+            if (mode != Mode.FlyOut && mode != Mode.Perch && mode != Mode.FlyHome) homeX = pos.X;
+            chaseHome = Screen.FromPoint(new Point((int)homeX, (int)(pos.Y - 6 * U)));
+            heldFromMail = heldFromMail || mode == Mode.Mail;    // 물고 있던 편지는 돌아와서 다시 물고 기다린다
+            carrying = heldFromMail;
+            lookUntil = 0;
+            HideBubble();
+            chaseAct = act;
+            chaseDone = done;
+            Fly(target, Mode.Chase);
+        }
+
+        void EndChase()
+        {
+            chaseAct = null;
+            Action done = chaseDone;
+            chaseDone = null;
+            if (done != null) done();
+        }
+
+        /// Mac 판의 포인트를 이 화면의 픽셀로 바꾼다.
+        public int Points(float pt) { return (int)Math.Round(pt * U); }
 
         // ── 카드와 이어지는 동작 ──
         public void GoToCard()
         {
             if (!shown || PerchTarget == null) return;
+            // 탭을 닫으러 간 중이면 그 일을 마친 뒤 카드로 온다 (Peck 이 끝날 때 카드가 떠 있으면 카드로 날아간다).
+            if (mode == Mode.Chase || mode == Mode.Peck || heldFromMail) return;
             if (mode == Mode.FlyOut || mode == Mode.Perch || mode == Mode.Held || mode == Mode.Fall || mode == Mode.Tumble
                 || mode == Mode.Depart || mode == Mode.Away || mode == Mode.Arrive || mode == Mode.Mail) return;
             PointF? target = PerchTarget();
@@ -1103,7 +1138,8 @@ namespace Omogi
                     // 절반쯤은 두세 번 꾸벅인 뒤, 푹 숙였을 때 데굴 구른다.
                     rollAt = Coin() ? NodPeriod * rng.Next(2, 4) + 2.0 : double.PositiveInfinity;
                     break;
-                case Mode.Perch: faceRight = true; break;        // 카드 쪽을 본다
+                case Mode.Perch:
+                case Mode.Peck: faceRight = true; break;         // 카드(또는 닫기 버튼) 쪽을 본다
             }
             if (nextBlink < now) nextBlink = now + Rand(1.5, 4);
             Retime();
@@ -1112,7 +1148,7 @@ namespace Omogi
         // 움직일 때만 자주, 가만히 있을 때는 드물게 그린다.
         void Retime()
         {
-            bool moving = mode == Mode.Hop || mode == Mode.FlyOut || mode == Mode.FlyHome || mode == Mode.Roam || mode == Mode.Roll
+            bool moving = mode == Mode.Hop || mode == Mode.Chase || mode == Mode.Peck || mode == Mode.FlyOut || mode == Mode.FlyHome || mode == Mode.Roam || mode == Mode.Roll
                 || mode == Mode.Held || mode == Mode.Fall || mode == Mode.Depart || mode == Mode.Arrive || mode == Mode.Tumble
                 || minis.Count > 0 || visitors.Count > 0 || popAt > 0 || Math.Abs(growthTarget - growth) > 0.004 || Now < reactUntil;
             int want = moving ? 16 : 80;
@@ -1331,6 +1367,7 @@ namespace Omogi
                 case Mode.FlyOut:
                 case Mode.FlyHome:
                 case Mode.Roam:
+                case Mode.Chase:
                 case Mode.Depart:
                 case Mode.Arrive:
                     {
@@ -1347,6 +1384,12 @@ namespace Omogi
                         {
                             pos = to;
                             if (mode == Mode.FlyOut) SetMode(Mode.Perch);
+                            else if (mode == Mode.Chase) SetMode(Mode.Peck);
+                            else if (mode == Mode.FlyHome && heldFromMail)       // 탭을 닫고 왔으면 물고 있던 편지를 다시 문다
+                            {
+                                carrying = false;
+                                Settle(now, false);
+                            }
                             else if (mode == Mode.Depart) SetMode(Mode.Away);
                             else if (mode == Mode.Arrive && errand == Errand.Receive)
                             {
@@ -1423,6 +1466,26 @@ namespace Omogi
                         throwVX = 0;
                         Settle(now, true);
                         frame = F.Front;
+                    }
+                    break;
+                case Mode.Peck:
+                    // 콕콕 쪼다가(0.7초) 할 일을 하고, 잠깐 뿌듯해한 뒤 돌아간다.
+                    if (t < 0.7) frame = (int)(t / 0.12) % 2 == 0 ? F.Sit0 : F.Nod1;
+                    else
+                    {
+                        if (chaseAct != null) { Action act = chaseAct; chaseAct = null; act(); }
+                        frame = (int)(t * 9) % 2 == 0 ? F.Happy0 : F.Happy1;
+                        if (t >= 1.5)
+                        {
+                            EndChase();
+                            PointF? card = heldFromMail || PerchTarget == null ? null : PerchTarget();
+                            if (card != null) Fly(card.Value, Mode.FlyOut);          // 카드가 떠 있으면 카드 옆으로
+                            else
+                            {
+                                growthTarget = 1;
+                                Fly(new PointF(homeX, FloorY(chaseHome ?? Screen.PrimaryScreen)), Mode.FlyHome);
+                            }
+                        }
                     }
                     break;
                 case Mode.Perch:

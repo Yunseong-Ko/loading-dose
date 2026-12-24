@@ -34,6 +34,7 @@ namespace Omogi
         public readonly LetterBox Letters;
         public readonly LetterWindows LetterWindows;
         public readonly Village Village;
+        public readonly FocusGuard Focus;
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly ToolStripMenuItem statusItem = new ToolStripMenuItem("") { Enabled = false };
@@ -65,6 +66,7 @@ namespace Omogi
             Letters = new LetterBox(Pet);
             LetterWindows = new LetterWindows(Letters);
             Village = new Village(Letters, Pet);
+            Focus = new FocusGuard(Pet);
             Letters.OnNewLetter = name => Village.LetterArrived(name);
             LetterWindows.Open = Open;
             Pet.OnMailOpen = () => Open(PageId.Letters);
@@ -88,6 +90,17 @@ namespace Omogi
                 Title = "습관 알림", MenuTitle = "습관 알림 — 물·눈 쉬기·스트레칭",
                 Note = "물 마시기, 눈 쉬기, 스트레칭을 때맞춰 알려 줍니다.",
                 Get = () => Settings.HabitsOn, Flip = () => Settings.HabitsOn = !Settings.HabitsOn,
+            });
+            Toggles.Add(new Toggle
+            {
+                Title = "집중 모드", MenuTitle = "집중 모드 — 유튜브·인스타그램을 열면 오모기가 닫음",
+                Note = "브라우저에서 유튜브·인스타그램을 열면 날아가 탭을 닫습니다.",
+                Get = () => Settings.FocusOn,
+                Flip = () =>
+                {
+                    Settings.FocusOn = !Settings.FocusOn;
+                    Log.Write("집중 모드 " + (Settings.FocusOn ? "켬" : "끔"));
+                },
             });
             Toggles.Add(new Toggle
             {
@@ -121,6 +134,7 @@ namespace Omogi
             Letters.Start();
             Village.Start();
             Quiz.Start();
+            Focus.Start();
             // 새 버전이 나왔는지 알아본다 (알리기만 한다). 자체 점검에서는 네트워크를 쓰지 않는다.
             Updater.Quit = Quit;
             Updater.Changed += RefreshMenu;
@@ -180,7 +194,7 @@ namespace Omogi
                 var item = new ToolStripMenuItem(t.MenuTitle);
                 item.Click += (s, e) => FlipToggle(t);
                 toggleItems.Add(new KeyValuePair<Toggle, ToolStripMenuItem>(t, item));
-                if (i == 2) menu.Items.Add(new ToolStripSeparator());
+                if (i == 3) menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add(item);
             }
             menu.Items.Add("지금 한 문제 풀기", null, (s, e) => Quiz.SolveOne());
@@ -385,6 +399,7 @@ namespace Omogi
                 sb.AppendLine("버전 " + AppInfo.Version + " / Windows " + Environment.OSVersion.Version + " / 64비트 프로세스 " + Environment.Is64BitProcess);
                 sb.AppendLine("펫: " + petState);
                 sb.AppendLine("퀴즈: Enter 감지 " + (Settings.QuizEnterOn ? "켬" : "끔") + " / 물어 오기 " + (Settings.QuizBringOn ? "켬" : "끔") + " / " + line);
+                sb.AppendLine("집중 모드: " + (Settings.FocusOn ? "켬" : "끔"));
                 sb.AppendLine("편지 서버 설정: " + (Server.Shared != null ? "있음" : "없음"));
                 if (Settings.QuizEnterOn)
                 {
@@ -407,6 +422,7 @@ namespace Omogi
             try { if (Alive(hub)) hub.Hide(); } catch { }
             try { Study.Stop(); } catch { }      // 공부 중에 끄면 지금까지 센 시간을 적어 둔다
             Quiz.Stop();
+            Focus.Stop();
             Pet.Stop();
             ExitThread();
         }
