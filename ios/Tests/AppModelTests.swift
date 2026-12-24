@@ -79,6 +79,44 @@ import XCTest
         RunLoop.main.run(until: Date().addingTimeInterval(0.2))
         XCTAssertEqual(m.snap.doneToday, 1, "날짜가 바뀌었다는 알림에 기록을 새로 읽는다")
     }
+    func testFlagAndUnflag() {
+        var redraws = 0
+        let m = AppModel(session: QuizSession(folder: folder()), redrawWidgets: { redraws += 1 })
+        m.acceptNotice()
+        m.toggleFlag()
+        XCTAssertFalse(m.snap.flagged, "답하기 전에는 표시할 수 없다")
+        m.answer(true)
+        let shown = m.snap
+        m.toggleFlag()
+        XCTAssertTrue(m.snap.flagged)
+        XCTAssertEqual(m.snap.ticket, shown.ticket)
+        XCTAssertEqual(m.session.deck.flaggedCards.map { $0.q }, [shown.q])
+        m.toggleFlag()
+        XCTAssertEqual(m.snap, shown)
+        XCTAssertTrue(m.session.deck.flaggedCards.isEmpty)
+    }
+    /// 위젯에서 이미 다음 문제로 넘어갔어도, 표시는 화면에 보이던 문항에 붙어야 한다.
+    func testFlagGoesToTheQuestionOnScreen() {
+        let f = folder(), m = started(f), widget = QuizSession(folder: f)
+        m.answer(true)
+        let shown = m.snap
+        _ = widget.next(ticket: shown.ticket)
+        m.toggleFlag()
+        XCTAssertEqual(m.session.deck.flaggedCards.map { $0.q }, [shown.q])
+        XCTAssertNotEqual(m.snap.ticket, shown.ticket)
+    }
+    func testFlaggedListText() {
+        let d = started(folder()).session.deck, two = Array(d.cards.prefix(2))
+        XCTAssertEqual(FlaggedList.text(two, version: "1.2"), """
+        Omogi 1.2 · 이상하다고 표시한 문항 2개
+
+        1. [\(two[0].topic)] \(two[0].q)
+        앱의 답: \(two[0].a ? "O" : "X") · \(two[0].why)
+
+        2. [\(two[1].topic)] \(two[1].q)
+        앱의 답: \(two[1].a ? "O" : "X") · \(two[1].why)
+        """)
+    }
     func testNoticeGate() {
         let m = AppModel(session: QuizSession(folder: folder()))
         XCTAssertEqual(m.snap.mode, .needsNotice)

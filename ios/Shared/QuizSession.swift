@@ -19,6 +19,7 @@ struct QuizSnapshot: Equatable {
     var why = ""
     var answer = false
     var earned = 0                       // 이 답으로 받은 꼬마 뱁새
+    var flagged = false                  // 이상하다고 표시한 문항인지
     var doneToday = 0
     var goal = 20
     var wear: [Int] = []                 // 입은 옷의 줄 번호 (겹치는 순서)

@@ -92,6 +92,53 @@ do {
     check("그 과목을 끄면 새 문제", t.current().ticket != q.ticket && t.current().topic == "내분비")
 }
 
+// ── 이상하다고 표시한 문항 ──
+do {
+    let f = started("flag"), one = f.deck.packTopics[0].name
+    _ = f.edit { d, _ in for p in d.packTopics where p.name != one { d.togglePack(p.name) } }
+    let q = f.current(), a = f.answer(!q.answer, ticket: q.ticket, place: .app)
+    check("표시하기 전", !a.flagged && f.deck.flaggedCards.isEmpty && f.deck.wrongNote.map { $0.card.q } == [q.q])
+    _ = f.edit { d, _ in d.flag(d.card(sentence: q.q, topic: q.topic)!, true) }
+    let marked = f.current()
+    check("표시해도 넘기기 전까지는 그대로 보임", marked.flagged && marked.ticket == a.ticket && marked.q == a.q && marked.mode == a.mode && marked.why == a.why)
+    check("표시한 문항은 틀린 문제에서 빠지고 목록에 모임", f.deck.wrongNote.isEmpty && f.deck.flaggedCards.map { $0.q } == [q.q] && f.deck.flaggedCards.map { $0.topic } == [one])
+    check("위젯에서도 표시가 보임", QuizSession(folder: folder("flag")).current() == marked)
+
+    // 두 문제만 남기고 모두 표시하면 그 둘만 나온다
+    let cards = f.deck.cards, keep = Set(cards.filter { $0.q != q.q }.suffix(2).map { $0.q })
+    _ = f.edit { d, _ in for c in cards where !keep.contains(c.q) { d.flag(c, true) } }
+    _ = f.next(ticket: a.ticket)
+    var seen: Set<String> = []
+    for _ in 0..<40 { seen.insert(f.current().q); solve(f) }
+    check("표시한 문항은 다시 안 나옴", seen == keep)
+    check("표시한 순서대로 모임", f.deck.flaggedCards.count == cards.count - 2 && f.deck.flaggedCards.first?.q == q.q)
+
+    _ = f.edit { d, _ in d.flag(d.flaggedCards[0], false) }
+    seen = []
+    for _ in 0..<200 where !seen.contains(q.q) { seen.insert(f.current().q); solve(f) }
+    check("표시를 풀면 다시 나옴", seen.contains(q.q) && !f.deck.isFlagged(q.q))
+    _ = f.edit { d, _ in for c in cards { d.flag(c, true) } }
+    solve(f)
+    check("모두 표시해도 문제가 나옴", f.current().mode == .question && f.current().topic == one)
+
+    let raw = FileStore(file: records("flag"))
+    try! raw.transaction { raw.set([[one, "예전 판에만 있던 문장"], [one, q.q]], forKey: "flagged") }
+    _ = f.current()
+    check("앱에서 빠진 문항은 목록에 안 보임", f.deck.flaggedCards.map { $0.q } == [q.q])
+    check("모두 지우기: 표시도 지움", f.eraseAll() && f.deck.flaggedCards.isEmpty && !f.deck.isFlagged(q.q))
+
+    let twin = "고칼슘혈증의 심전도에서는 QT 간격이 연장된다."
+    _ = f.edit { d, _ in
+        for p in d.packTopics where d.packOff.contains(p.name) != !["내분비", "종양"].contains(p.name) { d.togglePack(p.name) }
+        for c in d.cards where c.q != twin { d.flag(c, true) }
+        d.flag(d.card(sentence: twin, topic: "종양")!, true)
+        d.flag(d.cards.last { $0.q != twin }!, false)
+    }
+    seen = []
+    solve(f); for _ in 0..<20 { seen.insert(f.current().q); solve(f) }
+    check("같은 문장은 두 과목 모두에서 안 나옴", !seen.contains(twin) && seen.count == 1)
+}
+
 // ── 못 읽는 파일 · 깨진 파일 ──
 let locked = started("locked")
 solve(locked)

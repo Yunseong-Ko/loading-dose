@@ -58,6 +58,8 @@ import WidgetKit
         changed(session.current())
         return saved
     }
+    /// 지금 문항을 이상하다고 표시하거나 푼다
+    func toggleFlag() {}
     @discardableResult func buyAndWear(_ id: String) -> Bool {
         var bought = false
         let saved = edit { _, w in

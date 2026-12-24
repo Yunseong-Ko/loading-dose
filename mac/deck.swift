@@ -236,6 +236,11 @@ final class Deck {
         return r[1] <= today
     }
 
+    // ── 이상하다고 표시한 문항 (iPhone 앱만 쓴다) ──
+    func isFlagged(_ q: String) -> Bool { return false }
+    func flag(_ c: Card, _ on: Bool) {}
+    var flaggedCards: [Card] { return [] }
+
     /// 하루에 풀 문제 수 (표시만 한다)
     var dailyGoal: Int {
         get { let g = Deck.store.integer(forKey: "dailyGoal"); return Deck.goals.contains(g) ? g : 20 }
