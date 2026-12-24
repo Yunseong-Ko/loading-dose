@@ -113,7 +113,7 @@ do {
     check("표시한 문항은 다시 안 나옴", seen == keep)
     check("표시한 순서대로 모임", f.deck.flaggedCards.count == cards.count - 2 && f.deck.flaggedCards.first?.q == q.q)
 
-    _ = f.edit { d, _ in d.flag(d.flaggedCards[0], false) }
+    _ = f.edit { d, _ in if let c = d.flaggedCards.first { d.flag(c, false) } }
     seen = []
     for _ in 0..<200 where !seen.contains(q.q) { seen.insert(f.current().q); solve(f) }
     check("표시를 풀면 다시 나옴", seen.contains(q.q) && !f.deck.isFlagged(q.q))
