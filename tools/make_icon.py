@@ -41,20 +41,13 @@ def master():
 
 
 def ios():
-    """iPhone 아이콘: 얼굴이 꽉 차게. 1024 정사각형, 투명한 곳 없이. 둥근 모서리는 iOS 가 자른다."""
-    n = 16                                                           # 한 변 16칸, 한 칸 64
-    face = Image.new("RGB", (n, n), pet.WHITE[:3])
-    box = ImageDraw.Draw(face).rectangle
-    box([2, 14, 13, 15], fill=pet.SHADE[:3])
-    for x, top in ((0, 7), (1, 12), (2, 15)):                        # 양옆의 날개. 흰 바탕화면에서도 끝이 보인다
-        box([x, top, x, 15], fill=pet.DARK[:3])
-        box([n - 1 - x, top, n - 1 - x, 15], fill=pet.DARK[:3])
-    for x in (3, 11):
-        box([x, 5, x + 1, 8], fill=pet.EYE[:3])
-    box([7, 8, 8, 9], fill=pet.DARK[:3])
-    for x in (2, 11):
-        box([x, 10, x + 2, 11], fill=pet.PINK[:3])
-    out = face.resize((SIZE, SIZE), Image.NEAREST)
+    """iPhone 아이콘: Mac Dock 아이콘의 타일 안과 같은 그림. 1024 정사각형, 투명한 곳 없이. 둥근 모서리는 iOS 가 자른다."""
+    out = Image.new("RGB", (SIZE, SIZE), BG[:3])
+    bx, by = pet.BX, pet.GROUND - 2 - (len(pet.BODY) - 1)
+    face = pet.front().crop((bx - 1, by - 1, bx + 17, by + 20))
+    k = round(PIXEL * SIZE / 0.8)                                    # Mac 타일은 그림의 80% 크기다 (사방 여백 10%)
+    big = face.resize((face.width * k, face.height * k), Image.NEAREST)
+    out.paste(big, (SIZE // 2 - big.width // 2, int(SIZE * 0.625 - big.height / 2)), big)
     path = ROOT / "ios" / "App" / "Assets.xcassets" / "AppIcon.appiconset" / "icon1024.png"
     path.parent.mkdir(parents=True, exist_ok=True)
     out.save(path)
