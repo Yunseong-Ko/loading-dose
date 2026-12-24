@@ -1662,6 +1662,35 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         ui.IsOpen && left > QuizForm.LastAnswerLinger - 2 && left <= QuizForm.LastAnswerLinger);
                     ui.HideCard();
                 });
+                // 카드를 끌어서 옮긴다.
+                after(300, () =>
+                {
+                    QuizForm ui = app.Quiz.Ui;
+                    Rectangle wa = Screen.PrimaryScreen.WorkingArea;
+                    bool right;
+                    ui.StartCard(wa);
+                    Rectangle was = ui.Bounds;
+                    check("카드는 처음에 위 가운데 " + was, Math.Abs(was.Left + was.Width / 2 - (wa.Left + wa.Width / 2)) <= 1);
+                    ui.TestDrag(1, 1);
+                    check("살짝 누르면 그대로", ui.Bounds == was && Settings.QuizCardSpot == null);
+                    ui.TestDrag(-60, 80);
+                    check("끈 만큼 옮겨짐 " + ui.Bounds, ui.Left == was.Left - 60 && ui.Top == was.Top + 80 && Settings.QuizCardSpot != null);
+                    ui.TestDrag(-9000, 0);
+                    ui.Perch(out right);
+                    check("화면 밖으로 끌면 안으로 들어오고, 오모기는 오른쪽에 앉음 " + ui.Bounds, wa.Contains(ui.Bounds) && right);
+                    ui.TestDrag(0, 9000);
+                    ui.Answer(!ui.CurrentAnswer);
+                    check("아래 끝에서 해설이 펼쳐져도 화면 안 " + ui.Bounds, wa.Contains(ui.Bounds));
+                    ui.TestDrag(40, -100);
+                    int mid = ui.Left + ui.Width / 2, top = ui.Top;
+                    ui.HideCard();
+                    using (var again = new QuizForm(app.Quiz.Deck))      // 설정에서 자리를 읽어 온다
+                    {
+                        again.StartCard(wa);
+                        check("다시 켜도 그 자리 " + again.Bounds, Math.Abs(again.Left + again.Width / 2 - mid) <= 1 && (again.Top == top || again.Bottom == wa.Bottom));
+                        again.HideCard();
+                    }
+                });
 
                 int at = 0;
                 var timer = new WinTimer { Interval = steps[0].Key };

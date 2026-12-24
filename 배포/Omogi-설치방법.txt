@@ -1,4 +1,4 @@
-Omogi — 화면에 사는 작은 뱁새 (Mac 판, 테스트 버전 0.6.0)
+Omogi — 화면에 사는 작은 뱁새 (Mac 판, 테스트 버전 0.6.1)
 제작자: @hi20010205
 
 화면 아래에 흰오목눈이 "오모기"가 살면서 돌아다니고, 졸고, 둥지를 짓습니다.
@@ -62,6 +62,7 @@ O/X 문제 풀기  (기본은 꺼져 있습니다. Omogi 창에서 켭니다)
    답이 도착하면 알아서 접힙니다. 켜면 "손쉬운 사용" 권한을 묻습니다.
    (브라우저에서 쓰는 claude.ai, chatgpt.com, Gemini 는 아직 안 됩니다.)
  - 지금 한 문제 풀기: 홈의 "문제 풀기"를 누르면 바로 한 문제가 뜹니다.
+ - 문제 창 옮기기: 버튼이 아닌 빈 곳을 누른 채 끌면 원하는 자리로 옮겨집니다. 다음 문제부터 그 자리에 뜹니다.
  - 답하기: O / X 버튼을 누릅니다. AI 답변을 기다리는 동안 뜬 카드는 Option+O / Option+X 로도 됩니다.
  - AI 답변을 기다리는 동안 풀던 문제는 답변이 도착해도 바로 닫히지 않습니다. 그 문제까지 풀고 해설을 읽은 뒤에 닫힙니다.
    (안 풀고 두면 1분 30초 뒤에 닫힙니다.)
@@ -145,12 +146,12 @@ O/X 문제 풀기  (기본은 꺼져 있습니다. Omogi 창에서 켭니다)
 
 [A] 업데이트 — 아이디, 친구, 편지, 설정은 그대로 둡니다.
 
-pkill -x Omogi; rm -rf /Applications/Omogi.app ~/Downloads/Omogi.app; curl -L -o /tmp/Omogi-Mac.zip https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.6.0/Omogi-Mac.zip && ditto -x -k /tmp/Omogi-Mac.zip /Applications && xattr -dr com.apple.quarantine /Applications/Omogi.app; open /Applications/Omogi.app
+pkill -x Omogi; rm -rf /Applications/Omogi.app ~/Downloads/Omogi.app; curl -L -o /tmp/Omogi-Mac.zip https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.6.1/Omogi-Mac.zip && ditto -x -k /tmp/Omogi-Mac.zip /Applications && xattr -dr com.apple.quarantine /Applications/Omogi.app; open /Applications/Omogi.app
 
 [B] 완전히 지우고 새로 — 아이디, 친구, 받은 편지, 설정이 모두 사라집니다.
     편지를 쓰고 있었다면 먼저 Omogi 창 → "친구…" → "서버에서 내 정보 지우기…"를 누르고 하세요.
 
-pkill -x Omogi; rm -rf /Applications/Omogi.app ~/Downloads/Omogi.app ~/Library/Application\ Support/Omogi; defaults delete com.omogi.mac 2>/dev/null; curl -L -o /tmp/Omogi-Mac.zip https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.6.0/Omogi-Mac.zip && ditto -x -k /tmp/Omogi-Mac.zip /Applications && xattr -dr com.apple.quarantine /Applications/Omogi.app; open /Applications/Omogi.app
+pkill -x Omogi; rm -rf /Applications/Omogi.app ~/Downloads/Omogi.app ~/Library/Application\ Support/Omogi; defaults delete com.omogi.mac 2>/dev/null; curl -L -o /tmp/Omogi-Mac.zip https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.6.1/Omogi-Mac.zip && ditto -x -k /tmp/Omogi-Mac.zip /Applications && xattr -dr com.apple.quarantine /Applications/Omogi.app; open /Applications/Omogi.app
 
  - 0.1.0, 0.1.1 에서 [A]로 올라오면 키체인 창이 한 번 뜹니다. Mac 암호를 넣고 "항상 허용"을 누르세요.
  - 집중 모드나 "AI 답변을 기다리는 동안"을 쓰고 있었다면 손쉬운 사용 권한을 지웠다가 다시 줘야 합니다 (위 5번).

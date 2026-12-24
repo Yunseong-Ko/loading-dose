@@ -326,7 +326,21 @@ final class SpinnerView: NSView {
     }
 }
 
-// 화면 위쪽 가운데의 알약. 진행 표시로 시작해 문제로 펼쳐지고, 답변이 오면 체크로 접힌다.
+// 카드 바탕. 버튼이 아닌 곳을 누르고 끌면 카드가 따라온다.
+private final class CardBackground: NSVisualEffectView {
+    var onDown, onDrag, onUp: ((CGPoint) -> Void)?
+    override func hitTest(_ point: NSPoint) -> NSView? {
+        guard let hit = super.hitTest(point) else { return nil }
+        return hit is NSButton ? hit : self
+    }
+    override func acceptsFirstMouse(for event: NSEvent?) -> Bool { return true }
+    override func mouseDown(with event: NSEvent) { onDown?(NSEvent.mouseLocation) }
+    override func mouseDragged(with event: NSEvent) { onDrag?(NSEvent.mouseLocation) }
+    override func mouseUp(with event: NSEvent) { onUp?(NSEvent.mouseLocation) }
+}
+
+// 진행 표시로 시작해 문제로 펼쳐지고, 답변이 오면 체크로 접히는 알약.
+// 처음에는 화면 위쪽 가운데에 뜨고, 끌어서 옮기면 다음부터 그 자리에 뜬다.
 final class QuizUI: NSObject {
     private let deck: Deck
     let panel: NSPanel
@@ -334,7 +348,7 @@ final class QuizUI: NSObject {
     private let pillWidth: CGFloat = 250
     private let padX: CGFloat = 14
 
-    private let bg = NSVisualEffectView()
+    private let bg = CardBackground()
     private let spinner = SpinnerView()
     private let titleLabel = NSTextField(labelWithString: "")
     private let metaLabel = NSTextField(labelWithString: "")
@@ -396,6 +410,9 @@ final class QuizUI: NSObject {
         bg.layer?.cornerRadius = 17
         bg.layer?.masksToBounds = true
         panel.contentView = bg
+        bg.onDown = { [weak self] in self?.dragBegan(at: $0) }
+        bg.onDrag = { [weak self] in self?.dragMoved(to: $0) }
+        bg.onUp = { [weak self] _ in self?.dragEnded() }
         build()
     }
 
@@ -496,7 +513,62 @@ final class QuizUI: NSObject {
         ])
     }
 
-    // 접힘/펼침 상태에 맞춰 보일 줄을 정하고, 창을 화면 위쪽 가운데에 맞춘다.
+    // ── 끌어서 옮기기 ──
+    // 카드는 문제마다 크기가 달라서 "위쪽 변의 가운데"를 기억한다.
+    private var spot: CGPoint? = {
+        guard let a = UserDefaults.standard.array(forKey: "quizCardSpot") as? [Double], a.count == 2 else { return nil }
+        return CGPoint(x: a[0], y: a[1])
+    }()
+    private var grab: (mouse: CGPoint, spot: CGPoint)?
+    private var dragging = false
+
+    func dragBegan(at mouse: CGPoint) {
+        grab = (mouse, CGPoint(x: panel.frame.midX, y: panel.frame.maxY))
+    }
+
+    func dragMoved(to mouse: CGPoint) {
+        guard let g = grab else { return }
+        let dx = mouse.x - g.mouse.x, dy = mouse.y - g.mouse.y
+        guard dragging || hypot(dx, dy) >= 4 else { return }      // 살짝 누른 것은 옮긴 것으로 치지 않는다
+        dragging = true
+        spot = CGPoint(x: g.spot.x + dx, y: g.spot.y + dy)
+        panel.setFrame(cardFrame(panel.frame.size), display: true)
+    }
+
+    func dragEnded() {
+        defer { grab = nil }
+        guard dragging else { return }
+        dragging = false
+        let f = cardFrame(panel.frame.size)                       // 화면 밖으로 나간 만큼 안으로 들인다
+        panel.setFrame(f, display: true)
+        spot = CGPoint(x: f.midX, y: f.maxY)
+        UserDefaults.standard.set([Double(f.midX), Double(f.maxY)], forKey: "quizCardSpot")
+    }
+
+    /// 카드를 둘 자리. 옮긴 적이 없거나 그 모니터가 지금 없으면 화면 위쪽 가운데.
+    private func cardFrame(_ size: CGSize) -> NSRect {
+        func on(_ p: CGPoint) -> NSScreen? { return NSScreen.screens.first { $0.frame.contains(CGPoint(x: p.x, y: p.y - 1)) } }
+        let main = NSScreen.main ?? NSScreen.screens[0]
+        guard let p = spot, let vf = (on(p) ?? (grab != nil ? panel.screen ?? main : nil))?.visibleFrame else {
+            let vf = main.visibleFrame
+            return NSRect(x: (vf.midX - size.width / 2).rounded(), y: (vf.maxY - size.height - 10).rounded(), width: size.width, height: size.height)
+        }
+        var f = NSRect(x: (p.x - size.width / 2).rounded(), y: (p.y - size.height).rounded(), width: size.width, height: size.height)
+        if !dragging {
+            f.origin.x = max(vf.minX, min(f.minX, vf.maxX - size.width))
+            f.origin.y = max(vf.minY, min(f.minY, vf.maxY - size.height))
+        }
+        return f
+    }
+
+    /// 오모기가 앉을 자리: 카드 왼쪽 위. 왼쪽에 자리가 없으면 오른쪽 위.
+    var perch: (point: CGPoint, right: Bool) {
+        let f = panel.frame, vf = (panel.screen ?? NSScreen.main ?? NSScreen.screens[0]).visibleFrame
+        let right = f.minX - vf.minX < 200 && vf.maxX - f.maxX > f.minX - vf.minX
+        return (CGPoint(x: right ? f.maxX + 34 : f.minX - 34, y: max(vf.minY, f.maxY - 60)), right)
+    }
+
+    // 접힘/펼침 상태에 맞춰 보일 줄을 정하고, 창 크기와 자리를 맞춘다.
     private func apply(animated: Bool) {
         closeButton.isHidden = !isOpen
         metaLabel.isHidden = isOpen || metaLabel.stringValue.isEmpty
@@ -520,9 +592,8 @@ final class QuizUI: NSObject {
             : NSEdgeInsets(top: 9, left: padX, bottom: 9, right: padX)
         stack.layoutSubtreeIfNeeded()
         let h = stack.fittingSize.height
-        let vf = (NSScreen.main ?? NSScreen.screens[0]).visibleFrame
-        let frame = NSRect(x: (vf.midX - w / 2).rounded(), y: (vf.maxY - h - 10).rounded(), width: w, height: h)
-        if animated && visible && !reduceMotion() {
+        let frame = cardFrame(CGSize(width: w, height: h))
+        if animated && visible && !dragging && !reduceMotion() {
             NSAnimationContext.runAnimationGroup { ctx in
                 ctx.duration = 0.28
                 ctx.timingFunction = CAMediaTimingFunction(controlPoints: 0.2, 0.8, 0.2, 1)
@@ -679,6 +750,7 @@ final class QuizUI: NSObject {
     func hide() {
         for t in [openTimer, autoNext, collapseTimer, hideTimer] { t?.invalidate() }
         guard visible else { return }
+        dragEnded()
         onHide?()
         let gen = generation
         NSAnimationContext.runAnimationGroup({ ctx in

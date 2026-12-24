@@ -510,6 +510,8 @@ namespace Omogi
         public Action OnQuizOpen;
         /// 카드 옆에 앉을 자리(발바닥 좌표). 카드가 없으면 null.
         public Func<PointF?> PerchTarget;
+        /// 카드 오른쪽에 앉는지 (카드가 화면 왼쪽 끝에 있을 때)
+        public bool PerchRight;
         /// 연속 정답에 몸이 커지다가 터지는 동작을 할지
         public bool ComboGrowth = true;
 
@@ -1422,9 +1424,13 @@ namespace Omogi
                     break;
                 case Mode.Perch:
                     {
-                        // 몸이 커져도 카드를 가리지 않게, 커진 만큼 왼쪽으로 물러난다.
+                        // 몸이 커져도 카드를 가리지 않게, 커진 만큼 카드 반대쪽으로 물러난다.
                         PointF? target = PerchTarget != null ? PerchTarget() : null;
-                        if (target != null) pos = new PointF(target.Value.X - (growth - 1) * 26 * U, target.Value.Y);
+                        if (target != null)
+                        {
+                            pos = new PointF(target.Value.X + (growth - 1) * (PerchRight ? 26 : -26) * U, target.Value.Y);
+                            faceRight = !PerchRight;
+                        }
                         else GoHome();
                         frame = (int)(now / 0.9) % 2 == 0 ? F.Sit0 : F.Sit1;
                         break;

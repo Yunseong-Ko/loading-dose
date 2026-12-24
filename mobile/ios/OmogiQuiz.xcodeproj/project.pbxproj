@@ -1,0 +1,24 @@
+// !$*UTF8*$!
+{
+	archiveVersion = 1;
+	classes = {};
+	objectVersion = 77;
+	objects = {
+		A1 = {isa = PBXProject; attributes = {BuildIndependentTargetsInParallel = 1;}; buildConfigurationList = C1; developmentRegion = ko; knownRegions = (ko, Base); mainGroup = G1; productRefGroup = G2; projectDirPath = ""; projectRoot = ""; targets = (T1);};
+		G1 = {isa = PBXGroup; children = (S1, G2); sourceTree = "<group>";};
+		G2 = {isa = PBXGroup; children = (P1); name = Products; sourceTree = "<group>";};
+		S1 = {isa = PBXFileSystemSynchronizedRootGroup; path = App; sourceTree = "<group>";};
+		P1 = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = OmogiQuiz.app; sourceTree = BUILT_PRODUCTS_DIR;};
+		T1 = {isa = PBXNativeTarget; buildConfigurationList = C2; buildPhases = (B1, B2, B3); buildRules = (); dependencies = (); fileSystemSynchronizedGroups = (S1); name = OmogiQuiz; productName = OmogiQuiz; productReference = P1; productType = "com.apple.product-type.application";};
+		B1 = {isa = PBXSourcesBuildPhase; files = ();};
+		B2 = {isa = PBXFrameworksBuildPhase; files = ();};
+		B3 = {isa = PBXResourcesBuildPhase; files = ();};
+		C1 = {isa = XCConfigurationList; buildConfigurations = (D1, R1); defaultConfigurationName = Release;};
+		C2 = {isa = XCConfigurationList; buildConfigurations = (D2, R2); defaultConfigurationName = Release;};
+		D1 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {SDKROOT = iphoneos; ONLY_ACTIVE_ARCH = YES; SWIFT_OPTIMIZATION_LEVEL = "-Onone"; ENABLE_TESTABILITY = YES; DEBUG_INFORMATION_FORMAT = dwarf;};};
+		R1 = {isa = XCBuildConfiguration; name = Release; buildSettings = {SDKROOT = iphoneos; SWIFT_COMPILATION_MODE = wholemodule; VALIDATE_PRODUCT = YES; DEBUG_INFORMATION_FORMAT = "dwarf-with-dsym";};};
+		D2 = {isa = XCBuildConfiguration; name = Debug; buildSettings = {PRODUCT_NAME = OmogiQuiz; PRODUCT_BUNDLE_IDENTIFIER = com.omogi.quiz; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1; TARGETED_DEVICE_FAMILY = 1; CODE_SIGN_STYLE = Automatic; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "오모기 국시"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait; INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO; INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";};};
+		R2 = {isa = XCBuildConfiguration; name = Release; buildSettings = {PRODUCT_NAME = OmogiQuiz; PRODUCT_BUNDLE_IDENTIFIER = com.omogi.quiz; IPHONEOS_DEPLOYMENT_TARGET = 17.0; SWIFT_VERSION = 5.0; MARKETING_VERSION = 0.1.0; CURRENT_PROJECT_VERSION = 1; TARGETED_DEVICE_FAMILY = 1; CODE_SIGN_STYLE = Automatic; ASSETCATALOG_COMPILER_APPICON_NAME = AppIcon; GENERATE_INFOPLIST_FILE = YES; INFOPLIST_KEY_CFBundleDisplayName = "오모기 국시"; INFOPLIST_KEY_UILaunchScreen_Generation = YES; INFOPLIST_KEY_UISupportedInterfaceOrientations = UIInterfaceOrientationPortrait; INFOPLIST_KEY_ITSAppUsesNonExemptEncryption = NO; INFOPLIST_KEY_LSApplicationCategoryType = "public.app-category.education";};};
+	};
+	rootObject = A1;
+}

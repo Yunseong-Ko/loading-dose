@@ -36,7 +36,7 @@ N. gonorrhoeae 요도염의 1차 치료제는 ceftriaxone이다. | O | 클라미
 파상풍 예방접종력이 불확실한 환자가 파상풍 위험 상처를 입으면 Td와 TIG를 함께 투여한다. | O | 3회 이상 접종자는 상처 종류와 무관하게 TIG가 필요 없다.
 파상풍 접종 3회 이상인 사람이 깨끗한 경미 상처를 입으면 마지막 접종 후 5년 경과 시 Td를 준다. | X | 깨끗한 경미 상처는 10년, 파상풍 위험 상처는 5년이 기준이다.
 패혈증 쇼크의 수액소생술에서 1차로 투여하는 수액은 albumin이다. | X | 1차는 IV crystalloid이며 albumin은 2차, 이후 승압제를 쓴다.
-Methicillin 감수성 S. aureus(MSSA) 감염의 1차 약제는 vancomycin이다. | X | 1차는 nafcillin, 2차는 cefazolin이며 vancomycin은 MSSA에 효과가 떨어진다.
+Methicillin 감수성 S. aureus(MSSA) 감염의 1차 약제는 vancomycin이다. | X | 1차는 nafcillin이나 cefazolin이며 vancomycin은 MSSA에 효과가 떨어진다.
 Necrotizing fasciitis의 1차 치료는 응급 수술적 debridement이다. | O | 병변에 비해 심한 통증과 hemorrhagic bullae가 cellulitis와의 감별점이다.
 CD4가 200/μL 미만인 HIV 환자는 TMP-SMX로 PCP 예방을 시작한다. | O | CD4 100 미만에서는 Toxoplasma, CMV, MAC 기회감염이 늘어난다.
 열사병 같은 hyperthermia 환자의 체온을 낮추는 데는 acetaminophen 같은 해열제가 효과적이다. | X | set point가 정상이라 해열제는 무효하며 physical cooling이 필요하다.
@@ -44,7 +44,7 @@ Ceftriaxone은 Pseudomonas aeruginosa에 효과가 있는 3세대 cephalosporin�
 신생아 세균성 수막염의 경험적 항생제는 ampicillin과 3세대 cephalosporin 병합이다. | O | Listeria, GBS, E. coli를 cover하기 위해 ampicillin을 포함한다.
 세균성 수막염이 의심되나 뇌 CT를 먼저 찍어야 하면 항생제는 척수천자 이후로 미룬다. | X | 혈액배양만 채취한 뒤 항생제를 먼저 투여하고 영상검사와 천자를 진행한다.
 패혈성 쇼크에서 1차로 선택하는 승압제는 dopamine이다. | X | 1차 승압제는 norepinephrine이며 용량을 줄이려 vasopressin을 추가할 수 있다.
-패혈증 환자가 저혈압이거나 lactate가 4 mmol/L 이상이면 crystalloid 30 mL/kg를 투여한다. | O | 1-hour bundle에는 lactate 측정, 혈액배양, 광범위 항생제도 포함된다.
+패혈증 환자가 저혈압이거나 lactate가 4 mmol/L 이상이면 crystalloid 30 mL/kg를 투여한다. | O | 수액은 처음 3시간 안에 준다. 쇼크가 있으면 항생제는 1시간 이내에 투여하고, 그 전에 혈액배양을 한다.
 비장절제 환자의 패혈증에는 피막 세균을 겨냥해 vancomycin과 ceftriaxone을 투여한다. | O | S. pneumoniae, N. meningitidis, H. influenzae에 취약하기 때문이다.
 S. pyogenes에 의한 괴사성 근막염에서 clindamycin을 병용하는 이유는 독소 생성 억제다. | O | 항생제는 penicillin G와 clindamycin 병합이며 응급 debridement가 필수다.
 Clostridium에 의한 gas gangrene의 항생제 치료는 metronidazole 단독 투여다. | X | penicillin과 clindamycin을 병용하고 debridement나 절단을 시행한다.
@@ -59,7 +59,7 @@ Penicillin 알레르기가 있는 Listeria 수막염 환자의 대체 약제는 
 성 접촉 후 한쪽 서혜부 림프절 비대와 압통을 보이는 성병성 림프육아종의 원인균은 임균이다. | X | 원인은 Chlamydia trachomatis L1~L3 혈청형이다.
 콘택트렌즈 사용자의 녹농균 각막염에는 tobramycin 점안제를 쓴다. | O | ciprofloxacin이나 levofloxacin 점안제도 쓸 수 있다.
 장티푸스는 세균 감염이므로 말초혈액에서 백혈구 증가가 특징적이다. | X | 백혈구감소가 특징이며 relative bradycardia와 함께 진단 단서가 된다.
-장티푸스 발병 1주째에 양성률이 가장 높은 배양 검체는 대변이다. | X | 1주에는 혈액, 2주에는 소변, 3주에는 대변 배양 양성률이 높다.
+장티푸스 발병 1주째에 양성률이 가장 높은 배양 검체는 대변이다. | X | 첫 주에는 혈액 배양의 양성률이 가장 높다. 대변 배양은 2주 이후에 잘 나온다.
 EHEC O157:H7 장염에는 HUS를 예방하기 위해 항생제를 조기에 투여한다. | X | 항생제는 toxin 분비를 늘려 HUS 위험을 높이므로 금기이며 보존적으로 치료한다.
 폐렴 환자에게 설사와 hyponatremia가 동반되면 Legionella 감염을 의심한다. | O | 40℃ 이상 고열과 β-lactam에 반응하지 않는 점도 단서다.
 생선회 섭취 수 시간 뒤 심한 상복부 통증이 생긴 고래회충증은 위내시경으로 진단하고 치료한다. | O | 유충이 위벽을 가장 흔히 침범하므로 내시경으로 확인하고 제거한다.
