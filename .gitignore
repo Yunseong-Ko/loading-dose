@@ -10,3 +10,4 @@ ios/build/
 ios/build.log
 ios/build-release/
 ios/release.log
+__pycache__/
