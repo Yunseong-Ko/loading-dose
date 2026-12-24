@@ -970,7 +970,7 @@ namespace Omogi
                 note("화면 " + screen.Width + "x" + screen.Height + " 작업 영역 " + Screen.PrimaryScreen.WorkingArea);
                 bool mailOpened = false;
                 float before = 0;
-                int studied = 0;
+                int studied = 0, chaseActed = 0, chaseDone = 0;
                 string scan = null, dump = null;
                 Form probe = null;
 
@@ -1088,6 +1088,14 @@ namespace Omogi
                     note("편지를 물고: " + app.Pet.DebugState);
                     check("편지를 물고 돌아와 기다림", app.Pet.ModeName == "Mail" && app.Pet.IsHoldingMail && app.Pet.DebugState.Contains("bubble=True"));
                     shot("desk-10-mail.png");
+                    app.Pet.Chase(new PointF(screen.Width / 2f, 200), () => chaseActed++, () => chaseDone++);
+                });
+                // 편지를 문 채로 탭을 닫으러 갔다 와도 편지는 그대로 물고 있다.
+                after(5000, () =>
+                {
+                    note("편지를 문 채로 갔다 온 뒤: " + app.Pet.DebugState);
+                    check("편지를 물고 있다가 탭을 닫으러 갔다 와도 편지를 물고 있음 (" + chaseActed + ", " + chaseDone + ")",
+                        chaseActed == 1 && chaseDone == 1 && app.Pet.ModeName == "Mail" && app.Pet.IsHoldingMail && app.Pet.DebugState.Contains("bubble=True"));
                     check("누르면 편지함 열기 신호", app.Pet.TestOpenHeld() && mailOpened);
                 });
                 // 공부: 켜면 책을 보고, 끄면 그만둔다. 이어서 친구의 새가 놀러 온다.
@@ -1691,6 +1699,8 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         again.HideCard();
                     }
                 });
+                // 집중 모드: 점검용 창을 브라우저로 여기고, 날아가서 Ctrl+W 를 보내고 돌아오기까지 본다.
+                after(1500, () => FocusTest.Run(app, check, note));
 
                 int at = 0;
                 var timer = new WinTimer { Interval = steps[0].Key };
@@ -1732,6 +1742,8 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
             Application.SetCompatibleTextRenderingDefault(false);
             int at = Array.IndexOf(args, "--selftest");
             if (at >= 0) return SelfTest.Run(at + 1 < args.Length ? args[at + 1] : "selftest");
+            at = Array.IndexOf(args, "--focustest");
+            if (at >= 0) return FocusTest.RunBrowsers(at + 1 < args.Length ? args[at + 1] : "focustest");
 
             // 업데이트로 방금 바뀐 실행 파일이면, 예전 앱이 꺼질 때까지 잠깐 기다린다 (안 그러면 "이미 켜져 있음"으로 보고 끝나 버린다).
             if (Array.IndexOf(args, "--after-update") >= 0)
@@ -1810,6 +1822,14 @@ namespace Omogi
         }
 
         public static int Key(ushort vk) { return Send(vk, 0, 0); }
+
+        /// 키를 누른 채로 두거나 뗀다.
+        public static void Hold(ushort vk, bool down)
+        {
+            var k = new INPUT { type = 1 };
+            k.u.ki = new KEYBDINPUT { wVk = vk, dwFlags = down ? 0u : 0x0002u /* KEYUP */ };
+            SendInput(1, new[] { k }, Marshal.SizeOf(typeof(INPUT)));
+        }
 
         /// 휠을 굴린다 (+ 는 위로, - 는 아래로, 한 칸 = 120).
         public static int Wheel(int notches)

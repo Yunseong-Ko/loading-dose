@@ -138,6 +138,7 @@ namespace Omogi
         public static bool HabitsOn { get { return Get("habitsOn", true); } set { Set("habitsOn", value); } }
         public static bool QuizEnterOn { get { return Get("quizEnterOn", false); } set { Set("quizEnterOn", value); } }
         public static bool QuizBringOn { get { return Get("quizBringOn", false); } set { Set("quizBringOn", value); } }
+        public static bool FocusOn { get { return Get("focusOn", false); } set { Set("focusOn", value); } }
         /// 문제 카드를 끌어다 둔 자리: 위쪽 변의 가운데 (화면 좌표). 옮긴 적이 없으면 null.
         public static System.Drawing.Point? QuizCardSpot
         {

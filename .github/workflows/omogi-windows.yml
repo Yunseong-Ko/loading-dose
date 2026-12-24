@@ -43,3 +43,17 @@ jobs:
         with:
           name: Omogi-Windows
           path: out/Omogi.exe
+
+  # 집중 모드가 진짜 Chrome·Edge·Firefox 의 탭을 닫는지. 창을 앞에 두고 봐야 해서 위 점검과 다른 컴퓨터에서 따로 돌린다.
+  focus:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build
+        run: dotnet build omogi/windows/Omogi.csproj -c Release -o out
+      - name: Focus mode in real browsers
+        shell: pwsh
+        run: |
+          $p = Start-Process -FilePath out/Omogi.exe -ArgumentList '--focustest', 'focustest' -Wait -PassThru
+          if (Test-Path focustest/result.txt) { Get-Content focustest/result.txt -Encoding utf8 }
+          if ($p.ExitCode -ne 0) { throw "focus test failed with exit code $($p.ExitCode)" }

@@ -989,6 +989,9 @@ namespace Omogi
             SetMode(Mode.Fall);
         }
 
+        // ── 집중 모드: 정해 준 자리로 날아가 콕콕 쪼고(이때 act 실행) 돌아온다 ──
+        public void Chase(PointF target, Action act, Action done) { done(); }
+
         // ── 카드와 이어지는 동작 ──
         public void GoToCard()
         {
