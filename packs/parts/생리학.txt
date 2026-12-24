@@ -73,7 +73,7 @@ Haldane 효과는 CO2와 H+가 늘 때 Hb의 산소 친화도가 낮아지는 �
 귀밑샘의 타액 분비를 일으키는 부교감 신경섬유는 안면신경(CN VII)을 통해 온다. | X | 귀밑샘은 설인신경(CN IX), 턱밑샘과 혀밑샘이 안면신경 지배이다.
 Histamine은 ECL 세포에서 분비되어 벽세포의 H2 수용체를 자극해 위산 분비를 늘린다. | O | Gastrin과 ACh도 ECL 세포를 자극하며 H2 차단제의 표적 경로이다.
 Pepsinogen은 위샘의 벽세포에서 분비되어 위산에 의해 pepsin으로 활성화된다. | X | Pepsinogen은 주세포에서 분비되고, 벽세포는 HCl과 내인자를 분비한다.
-NSAIDs는 prostaglandin 합성을 억제해 위 점막 보호 작용을 약화시켜 위궤양을 일으킨다. | O | PGE2는 위산 분비를 줄이고 점액 분비를 늘리며, misoprostol이 그 유사체이다.
+NSAIDs는 prostaglandin 합성을 억제해 위 점막 보호 작용을 약화시켜 위궤양을 일으킨다. | O | PGE2와 PGI2는 위산 분비를 줄이고 점액 분비를 늘린다. 예방에 쓰는 misoprostol은 PGE1 유사체이다.
 Zollinger-Ellison 증후군의 지방변은 십이지장 pH가 낮아져 췌장 lipase가 불활성화되어 생긴다. | O | Gastrin 과다로 위산이 넘쳐 생기며 치료는 PPI이다.
 과당은 소장 내강막에서 SGLT1을 통해 Na+와 함께 흡수된다. | X | 과당은 GLUT5를 통한 촉진확산으로, 포도당과 갈락토스가 SGLT1으로 흡수된다.
 소장 상피세포에서 만들어진 chylomicron은 간문맥을 통해 간으로 먼저 운반된다. | X | 림프관과 가슴림프관을 거쳐 정맥으로 들어가고, 단당류와 아미노산이 문맥으로 간다.

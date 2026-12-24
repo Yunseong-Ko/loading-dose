@@ -3,3 +3,11 @@
 mac/build/
 배포/*.zip
 omogi/build/
+ios/Omogi.xcodeproj/
+ios/App/Info.plist
+ios/Widget/Info.plist
+ios/build/
+ios/build.log
+ios/build-release/
+ios/release.log
+__pycache__/

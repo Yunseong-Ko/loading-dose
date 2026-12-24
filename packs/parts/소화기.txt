@@ -35,7 +35,7 @@ H. pylori 4제 요법은 PPI, bismuth, tetracycline, metronidazole로 구성된�
 위장관 출혈 환자에서 Hb 10 g/dL 미만이면 농축 적혈구를 수혈한다. | X | Hb 7 g/dL 미만에서 수혈하는 제한적 전략이 결과가 더 좋다.
 윌슨병 환자의 구리 검사에서 혈청 total Cu는 증가한다. | X | ceruloplasmin이 낮아 total Cu는 감소하고, free Cu와 24시간 소변 Cu는 증가한다.
 자가면역성 간염의 1차 치료는 glucocorticoid와 azathioprine 병용이다. | O | azathioprine은 steroid 용량을 줄이기 위해 함께 쓴다.
-간경변 복수 환자에서 복수 PMN이 250/mm3 이상이면 SBP로 진단한다. | O | 복수 세균 배양 양성도 확진 기준이며, 치료 시 albumin을 함께 준다.
+간경변 복수 환자에서 복수 PMN이 250/mm3 이상이면 SBP로 진단한다. | O | PMN이 250 이상이면 배양이 음성이어도 SBP로 보고 치료하며, 치료 시 albumin을 함께 준다.
 간경변 환자의 정맥류 출혈에서는 예방적 항생제로 ceftriaxone을 투여한다. | O | 감염, 재출혈, 사망률을 줄인다.
 급성 담관염의 담도 감압에서 1차 접근법은 경피경간담도배액술(PTBD)이다. | X | 1차는 ERCP를 통한 내시경적 감압이다. PTBD는 ERCP 실패나 불가 시 쓴다.
 허혈성 대장염은 수액과 금식으로 보존적 치료하고, 장 괴사가 의심되면 수술한다. | O | 1차 진단검사는 조영증강 복부 CT다.

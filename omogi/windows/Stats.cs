@@ -39,7 +39,7 @@ namespace Omogi
 
         public static string DayKey(int offset)
         {
-            return DateTime.Now.Date.AddDays(offset).ToString("yyyy-MM-dd");
+            return DateTime.Now.Date.AddDays(offset).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
         }
     }
 
@@ -227,7 +227,10 @@ namespace Omogi
     {
         readonly Deck deck;
         const int W = 580;
-        int tab;                                    // 0: 과목별, 1: 날짜별
+        int tab;                                    // 0: 과목별, 1: 날짜별, 2: 틀린 문제
+        int notePage;
+        const int NoteRows = 5;
+        readonly ToolTip noteTips = new ToolTip();
         List<PillButton> tabButtons = new List<PillButton>();
 
         public StatsPage(Deck deck)
@@ -239,14 +242,15 @@ namespace Omogi
 
         public override void WillShow() { Render(); }
 
-        /// 지금 고른 탭 (0: 과목별, 1: 날짜별)
+        /// 지금 고른 탭 (0: 과목별, 1: 날짜별, 2: 틀린 문제)
         public int Tab { get { return tab; } }
 
         /// 탭을 고른다 (화면을 그 자리에서 다시 그린다).
         public void SelectTab(int index)
         {
             if (IsDisposed) return;
-            tab = index == 1 ? 1 : 0;
+            tab = index == 1 || index == 2 ? index : 0;
+            notePage = 0;
             Render();
         }
 
@@ -255,6 +259,91 @@ namespace Omogi
         {
             if (IsHandleCreated && Visible) BeginInvoke((Action)(() => SelectTab(index)));
             else SelectTab(index);
+        }
+
+        // 버튼을 누른 자리에서 화면을 다시 놓을 때: 누름 처리가 끝난 뒤에 한다.
+        void Later(Action change)
+        {
+            Action go = () => { if (IsDisposed) return; change(); Render(); };
+            if (IsHandleCreated && Visible) BeginInvoke(go); else go();
+        }
+
+        /// 오늘 목표와 며칠째 이어서 풀고 있는지. 보여 주기만 하고 보상은 없다. 아래 끝을 돌려준다.
+        int RenderGoal(int pad, int inner, int y)
+        {
+            int done = deck.TodayCount, goal = deck.DailyGoal, run = deck.DayStreak;
+            var box = new CardPanel();
+            Txt head = Theme.Text("오늘 푼 문제", 8.25f, false, Theme.Ink2);
+            head.Location = new Point(Dpi.S(12), Dpi.S(9));
+            Txt big = Theme.Text(done + " / " + goal, 15f, true, done >= goal ? Theme.Good : Theme.Ink);
+            big.Location = new Point(Dpi.S(12), head.Bottom + Dpi.S(4));
+            Txt goalHead = Theme.Text("하루 목표", 8.25f, false, Theme.Ink2);
+            List<PillButton> picks = HubForm.Tabs(Deck.Goals.Select(g => g.ToString()).ToArray(), Array.IndexOf(Deck.Goals, goal), 0, head.Bottom + Dpi.S(4),
+                i => Later(() => deck.DailyGoal = Deck.Goals[i]));
+            int shift = inner - Dpi.S(12) - picks[picks.Count - 1].Right;
+            foreach (PillButton b in picks) { b.Left += shift; box.Controls.Add(b); }
+            goalHead.Location = new Point(picks[0].Left + Dpi.S(2), Dpi.S(9));
+            Txt note = Theme.Text((done >= goal ? "목표를 채웠어요" : (goal - done) + "문제 남았어요") + (run > 0 ? " · " + run + "일 연속" : ""), 8.25f, false, Theme.Ink2)
+                .Within(Math.Max(1, picks[0].Left - Dpi.S(8) - big.Right - Dpi.S(10)));
+            note.Location = new Point(big.Right + Dpi.S(10), big.Bottom - note.Height - Dpi.S(4));
+            box.Controls.AddRange(new Control[] { head, big, note, goalHead });
+            box.Bounds = new Rectangle(pad, y, inner, Math.Max(big.Bottom, picks[0].Bottom) + Dpi.S(10));
+            Controls.Add(box);
+            return box.Bottom;
+        }
+
+        int RenderNote(int pad, int inner, int y)
+        {
+            List<Deck.WrongItem> items = deck.WrongNote;
+            int pages = Math.Max(1, (items.Count + NoteRows - 1) / NoteRows);
+            notePage = Math.Min(Math.Max(0, notePage), pages - 1);
+            Txt about = Theme.Text(items.Count == 0 ? "틀린 문제가 없어요. 틀린 문제는 여기에 모였다가, 간격을 두고 두 번 맞히면 빠져요."
+                : "틀린 문제 " + items.Count + "개 · 간격을 두고 두 번 맞히면 빠져요", 8.25f, false, Theme.Ink2, inner);
+            about.Location = new Point(pad, y);
+            Controls.Add(about);
+            y = about.Bottom + Dpi.S(8);
+            noteTips.RemoveAll();
+            foreach (Deck.WrongItem item in items.Skip(notePage * NoteRows).Take(NoteRows))
+            {
+                Card c = item.Card;
+                var box = new CardPanel();
+                string whenText = item.InDays == null ? "곧 다시" : item.InDays == 0 ? "오늘 다시" : item.InDays == 1 ? "내일 다시" : item.InDays + "일 뒤 다시";
+                Txt when = Theme.Text(whenText, 8.25f, true, item.InDays == 0 ? Theme.AccentLo : Theme.Ink2);
+                Txt times = Theme.Text(item.Wrong + "번 틀림", 8.25f, false, Theme.Ink3);
+                int side = Math.Max(Dpi.S(80), Math.Max(when.Width, times.Width)), textW = inner - Dpi.S(24) - side - Dpi.S(8);
+                Txt q = Theme.Text(c.Q, 9f, true, Theme.Ink, textW);
+                Txt why = Theme.Text((c.A ? "O" : "X") + (c.Why.Length > 0 ? " · " + c.Why : ""), 8.25f, false, Theme.Ink2).Within(textW);
+                q.Location = new Point(Dpi.S(12), Dpi.S(9));
+                why.Location = new Point(Dpi.S(12), q.Bottom + Dpi.S(3));
+                when.Location = new Point(inner - Dpi.S(12) - when.Width, Dpi.S(9));
+                times.Location = new Point(inner - Dpi.S(12) - times.Width, Math.Max(why.Top, when.Bottom));
+                box.Controls.AddRange(new Control[] { q, why, when, times });
+                box.Bounds = new Rectangle(pad, y, inner, Math.Max(why.Bottom, times.Bottom) + Dpi.S(9));
+                string full = c.Topic + "\n" + c.Q + "\n" + (c.A ? "O" : "X") + (c.Why.Length > 0 ? " — " + c.Why : "");
+                noteTips.SetToolTip(box, full);
+                noteTips.SetToolTip(q, full);
+                noteTips.SetToolTip(why, full);
+                Controls.Add(box);
+                y = box.Bottom + Dpi.S(6);
+            }
+            if (pages > 1)
+            {
+                List<PillButton> turn = HubForm.Tabs(new[] { "이전", "다음" }, -1, pad, y, i => Later(() => notePage += i == 0 ? -1 : 1));
+                turn[0].Enabled = notePage > 0;
+                turn[1].Enabled = notePage < pages - 1;
+                foreach (PillButton b in turn) Controls.Add(b);
+                Txt at = Theme.Text((notePage + 1) + " / " + pages, 8.25f, false, Theme.Ink2);
+                at.Location = new Point(turn[1].Right + Dpi.S(8), y + (turn[1].Height - at.Height) / 2);
+                Controls.Add(at);
+                y = turn[1].Bottom + Dpi.S(6);
+            }
+            return y;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) noteTips.Dispose();
+            base.Dispose(disposing);
         }
 
         public void Render()
@@ -294,8 +383,8 @@ namespace Omogi
             }
             y += boxH + Dpi.S(14);
 
-            // 탭: 과목별 | 날짜별
-            tabButtons = HubForm.Tabs(new[] { "과목별", "날짜별" }, tab, pad, y, PickTab);
+            // 탭: 과목별 | 날짜별 | 틀린 문제
+            tabButtons = HubForm.Tabs(new[] { "과목별", "날짜별", "틀린 문제" }, tab, pad, y, PickTab);
             foreach (PillButton b in tabButtons) Controls.Add(b);
             y += tabButtons[0].Height + Dpi.S(10);
 
@@ -315,6 +404,7 @@ namespace Omogi
                 Controls.Add(heat);
                 y += heat.Height + Dpi.S(14);
             }
+            else if (tab == 2) y = RenderNote(pad, inner, y) + Dpi.S(8);
             else
             {
                 // 날짜별
@@ -335,10 +425,10 @@ namespace Omogi
                 Txt since = Theme.Text("날짜별 기록은 이 버전부터 쌓여요. 예전에 푼 것은 과목별에만 들어 있습니다.", 8.25f, false, Theme.Ink3, dw);
                 since.Location = new Point(dx, weekNum.Bottom + Dpi.S(8));
                 Controls.AddRange(new Control[] { week, weekNum, since });
-                y = Math.Max(days.Bottom, since.Bottom) + Dpi.S(14);
+                y = RenderGoal(pad, inner, Math.Max(days.Bottom, since.Bottom) + Dpi.S(14)) + Dpi.S(14);
             }
 
-            Txt foot = Theme.Text("기본 제공 문항만 셉니다. 기록은 이 PC 에만 저장돼요.", 8.25f, false, Theme.Ink3, inner);
+            Txt foot = Theme.Text((tab == 0 ? "기본 제공 문항만 셉니다. " : "") + "기록은 이 PC 에만 저장돼요.", 8.25f, false, Theme.Ink3, inner);
             foot.Location = new Point(pad, y);
             Controls.Add(foot);
             y = foot.Bottom + Dpi.S(14);

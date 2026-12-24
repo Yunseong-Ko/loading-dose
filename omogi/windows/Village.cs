@@ -38,13 +38,14 @@ namespace Omogi
             secs = 0;
             try
             {
-                if (!File.Exists(FilePath)) return;
-                var j = Json.Parse(File.ReadAllText(FilePath, Encoding.UTF8));
+                string text = SafeFile.Read(FilePath);
+                if (text == null) return;
+                var j = Json.Parse(text);
                 double v;
                 if (Json.Number(j, "secs", out v)) secs = Math.Max(0, (int)v);
                 day = Json.Str(j, "day") ?? "";
             }
-            catch (Exception e) { Log.Write("study.json 을 읽지 못함: " + e.Message); }
+            catch (Exception e) { SafeFile.Failed(FilePath); Log.Write("study.json 을 읽지 못함: " + e.Message); }
         }
 
         static int Stored
@@ -89,7 +90,7 @@ namespace Omogi
             try
             {
                 var j = new Dictionary<string, object> { { "day", day }, { "secs", secs } };
-                File.WriteAllText(FilePath, Json.Write(j), new UTF8Encoding(false));
+                SafeFile.Write(FilePath, Json.Write(j));
             }
             catch (Exception e) { Log.Write("study.json 을 쓰지 못함: " + e.Message); }
             if (Changed != null) Changed();

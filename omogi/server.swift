@@ -2,8 +2,8 @@
 // 서버 주소와 공개용 키는 앱 번들의 server.json 에서 읽는다 (omogi/server.json → build.sh 가 복사). 없으면 서버 기능은 꺼진다.
 //   {"url": "https://xxxx.supabase.co", "key": "sb_publishable_..."}
 // 이 키는 앱에 넣어 배포하라고 만든 공개용 키다. 관리용 비밀 키(sb_secret_...)는 절대 넣지 말 것.
-// 로그인은 가입 절차 없는 익명 로그인이고, 받은 로그인 정보는 SecretStore(letters.swift)에 둔다. 서버 쪽 규칙은 omogi/server/schema.sql.
-import Cocoa
+// 로그인은 가입 절차 없는 익명 로그인이고, 받은 로그인 정보는 SecretStore(letters_core.swift)에 둔다. 서버 쪽 규칙은 omogi/server/schema.sql.
+import Foundation
 
 struct ServerError: Error {
     let code: String

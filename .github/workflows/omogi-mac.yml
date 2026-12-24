@@ -1,0 +1,47 @@
+name: omogi-mac
+
+on:
+  push:
+    branches: [claude/omogi-overnight, claude/omogi-app-prep]
+    paths:
+      - 'omogi/*.swift'
+      - 'omogi/build.sh'
+      - 'packs/kmle.txt'
+      - 'mac/*.swift'
+      - 'mac/build.sh'
+      - 'tests/logic/**'
+      - '.github/workflows/omogi-mac.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Logic tests (no AppKit) and iOS typecheck
+        run: bash tests/logic/run.sh
+      - name: Build
+        run: bash omogi/build.sh
+      - name: Build Loading Dose (shares mac/ files)
+        run: bash mac/build.sh
+      - name: Self test (letter crypto, unreadable letters file kept)
+        run: |
+          out=$(perl -e 'alarm 60; exec @ARGV' omogi/build/Omogi.app/Contents/MacOS/Omogi --letters-selftest 2>&1)
+          echo "$out"
+          echo "$out" | grep -q "round-trip: true | wrong key rejected: true | tampered rejected: true"
+          echo "$out" | grep -q "unreadable kept: true"
+      - name: Self test (wardrobe, pages)
+        run: |
+          mkdir -p shots
+          perl -e 'alarm 90; exec @ARGV' omogi/build/Omogi.app/Contents/MacOS/Omogi --wardrobe-selftest "$PWD/shots" || true
+          cat shots/wardrobe-result.txt
+          ! grep -q "^FAIL" shots/wardrobe-result.txt
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: mac-pages
+          path: shots

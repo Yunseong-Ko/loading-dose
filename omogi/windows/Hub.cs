@@ -110,9 +110,26 @@ namespace Omogi
             if (!Visible) Show();
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             KeepOnScreen();
+            LogDpi("창 열기");
             Activate();
             try { next.DidShow(); }
             catch (Exception e) { Log.Write("화면을 연 뒤 처리 실패 (" + id + "): " + e.Message); }
+        }
+
+        string lastDpi;
+        // 창이 놓인 모니터의 배율이 앱 배율과 다르면 진단 기록에 남긴다 (같은 내용은 한 번만).
+        void LogDpi(string why)
+        {
+            string line = Dpi.Describe(this);
+            if (line == lastDpi) return;
+            lastDpi = line;
+            Log.Write("창 배율 (" + why + "): " + line);
+        }
+
+        protected override void WndProc(ref Message m)
+        {
+            base.WndProc(ref m);
+            if (m.Msg == 0x02E0 /* WM_DPICHANGED */) { lastDpi = null; LogDpi("모니터 배율 바뀜"); }
         }
 
         // 보이는 화면이 제 높이를 바꾸면(탭을 바꿨을 때, 친구가 늘었을 때…) 창도 따라간다.
@@ -232,6 +249,10 @@ namespace Omogi
         }
 
         // ── 자체 점검용 ──
+        /// 스크롤하는 자리(stage)의 화면 좌표와, 지금 얼마나 내려갔는지
+        public Rectangle StageOnScreen { get { return stage.RectangleToScreen(stage.ClientRectangle); } }
+        public int ScrollY { get { return -stage.AutoScrollPosition.Y; } }
+
         /// 메뉴 칸의 글자들 (왼쪽부터)
         public string[] NavTitles { get { return navButtons.Select(b => b.Text).ToArray(); } }
 
@@ -320,7 +341,7 @@ namespace Omogi
         {
             string text, action;
             Banner(out text, out action);
-            return string.Join("|", new[] { text, action, StudyTitle, LetterTitle, TodayLine, Wardrobe.CorrectToday.ToString(), Dpi.K.ToString(),
+            return string.Join("|", new[] { text, action, StudyTitle, LetterTitle, TodayLine, app.Quiz.Deck.GoalLine, Wardrobe.CorrectToday.ToString(), Dpi.K.ToString(),
                 Dpi.TestArea.ToString(), HubForm.PageRoom.ToString(), Wardrobe.WornNames });
         }
 
@@ -390,7 +411,8 @@ namespace Omogi
             var study = new PillButton(StudyTitle, () => app.ToggleStudy()) { Primary = !Study.Studying };
             Size studyNeed = new[] { "공부 시작", "공부 끝" }.Select(t => new PillButton(t).TextNeed()).Aggregate((a, b) => new Size(Math.Max(a.Width, b.Width), Math.Max(a.Height, b.Height)));
             study.Size = new Size(Math.Max(Dpi.S(116), studyNeed.Width), Math.Max(Dpi.S(36), studyNeed.Height));
-            Txt small = Theme.Text(Study.Studying ? "공부 중" : "오늘", 8.25f, true, Study.Studying ? Theme.Good : Theme.Ink2);
+            Txt small = Theme.Text((Study.Studying ? "공부 중" : "오늘") + " · " + app.Quiz.Deck.GoalLine, 8.25f, true, Study.Studying ? Theme.Good : Theme.Ink2)
+                .Within(Math.Max(1, inner - Dpi.S(18) * 2 - study.Width - Dpi.S(10)));
             Txt big = Theme.Text(Wardrobe.CorrectToday + "문제", 18f, true);
             small.Location = new Point(Dpi.S(18), Dpi.S(11));
             big.Location = new Point(Dpi.S(18), small.Bottom + Dpi.S(2));

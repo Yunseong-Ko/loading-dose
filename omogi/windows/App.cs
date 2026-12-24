@@ -11,6 +11,7 @@ using System.Drawing.Imaging;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Runtime.InteropServices;
 using System.Threading;
 using System.Windows.Forms;
 using Microsoft.Win32;
@@ -33,6 +34,7 @@ namespace Omogi
         public readonly LetterBox Letters;
         public readonly LetterWindows LetterWindows;
         public readonly Village Village;
+        public readonly FocusGuard Focus;
         readonly NotifyIcon tray = new NotifyIcon();
         readonly ContextMenuStrip menu = new ContextMenuStrip();
         readonly ToolStripMenuItem statusItem = new ToolStripMenuItem("") { Enabled = false };
@@ -64,6 +66,7 @@ namespace Omogi
             Letters = new LetterBox(Pet);
             LetterWindows = new LetterWindows(Letters);
             Village = new Village(Letters, Pet);
+            Focus = new FocusGuard(Pet);
             Letters.OnNewLetter = name => Village.LetterArrived(name);
             LetterWindows.Open = Open;
             Pet.OnMailOpen = () => Open(PageId.Letters);
@@ -90,6 +93,17 @@ namespace Omogi
             });
             Toggles.Add(new Toggle
             {
+                Title = "집중 모드", MenuTitle = "집중 모드 — 유튜브·인스타그램을 열면 오모기가 닫음",
+                Note = "브라우저에서 유튜브·인스타그램을 열면 날아가 탭을 닫습니다.",
+                Get = () => Settings.FocusOn,
+                Flip = () =>
+                {
+                    Settings.FocusOn = !Settings.FocusOn;
+                    Log.Write("집중 모드 " + (Settings.FocusOn ? "켬" : "끔"));
+                },
+            });
+            Toggles.Add(new Toggle
+            {
                 Title = "O/X — AI 답변을 기다리는 동안", MenuTitle = "O/X — AI 답변을 기다리는 동안 문제 띄우기",
                 Note = "Claude·ChatGPT 앱에서 Enter 누르고 기다릴 때 뜹니다.",
                 Get = () => Settings.QuizEnterOn,
@@ -108,6 +122,7 @@ namespace Omogi
             });
 
             // 공부 중에는 오모기가 책을 본다.
+            Quiz.OnAnswered = RefreshWindow;
             Study.Changed += () =>
             {
                 Pet.Studying = Study.Studying;
@@ -119,6 +134,7 @@ namespace Omogi
             Letters.Start();
             Village.Start();
             Quiz.Start();
+            Focus.Start();
             // 새 버전이 나왔는지 알아본다 (알리기만 한다). 자체 점검에서는 네트워크를 쓰지 않는다.
             Updater.Quit = Quit;
             Updater.Changed += RefreshMenu;
@@ -178,7 +194,7 @@ namespace Omogi
                 var item = new ToolStripMenuItem(t.MenuTitle);
                 item.Click += (s, e) => FlipToggle(t);
                 toggleItems.Add(new KeyValuePair<Toggle, ToolStripMenuItem>(t, item));
-                if (i == 2) menu.Items.Add(new ToolStripSeparator());
+                if (i == 3) menu.Items.Add(new ToolStripSeparator());
                 menu.Items.Add(item);
             }
             menu.Items.Add("지금 한 문제 풀기", null, (s, e) => Quiz.SolveOne());
@@ -383,6 +399,7 @@ namespace Omogi
                 sb.AppendLine("버전 " + AppInfo.Version + " / Windows " + Environment.OSVersion.Version + " / 64비트 프로세스 " + Environment.Is64BitProcess);
                 sb.AppendLine("펫: " + petState);
                 sb.AppendLine("퀴즈: Enter 감지 " + (Settings.QuizEnterOn ? "켬" : "끔") + " / 물어 오기 " + (Settings.QuizBringOn ? "켬" : "끔") + " / " + line);
+                sb.AppendLine("집중 모드: " + (Settings.FocusOn ? "켬" : "끔"));
                 sb.AppendLine("편지 서버 설정: " + (Server.Shared != null ? "있음" : "없음"));
                 if (Settings.QuizEnterOn)
                 {
@@ -405,6 +422,7 @@ namespace Omogi
             try { if (Alive(hub)) hub.Hide(); } catch { }
             try { Study.Stop(); } catch { }      // 공부 중에 끄면 지금까지 센 시간을 적어 둔다
             Quiz.Stop();
+            Focus.Stop();
             Pet.Stop();
             ExitThread();
         }
@@ -431,6 +449,26 @@ namespace Omogi
             }
         }
         public static void Force(float value) { k = value; }      // 자체 점검용: 다른 배율을 흉내 낸다
+
+        [DllImport("user32.dll")]
+        static extern uint GetDpiForWindow(IntPtr hwnd);
+
+        /// 이 창이 놓인 모니터의 배율 (Windows 10 1607 이전이면 0).
+        public static float WindowK(Control c)
+        {
+            try { return c != null && c.IsHandleCreated ? GetDpiForWindow(c.Handle) / 96f : 0f; }
+            catch { return 0f; }
+        }
+
+        /// 진단 기록용 한 줄: 창이 놓인 모니터의 배율과 앱이 쓰는 배율이 다르면 글자와 칸이 어긋날 수 있다.
+        public static string Describe(Control c)
+        {
+            float w = WindowK(c);
+            string screens = "";
+            try { screens = string.Join(", ", Screen.AllScreens.Select(sc => sc.Bounds.Width + "x" + sc.Bounds.Height + (sc.Primary ? "(주)" : ""))); } catch { }
+            return "앱 배율 " + (int)Math.Round(K * 100) + "%, 창이 놓인 모니터 배율 " + (w > 0 ? (int)Math.Round(w * 100) + "%" : "알 수 없음")
+                + ", 모니터 " + screens + (w > 0 && Math.Abs(w - K) > 0.01f ? " — 배율이 달라 어긋날 수 있음" : "");
+        }
         /// 자체 점검용: 화면의 작업 영역을 이 크기인 것으로 친다 (작은 노트북 화면을 흉내 낸다).
         public static Rectangle? TestArea;
         public static int S(int v) { return (int)Math.Round(v * K); }
@@ -841,6 +879,68 @@ namespace Omogi
         /// 자체 점검 중인지 (네트워크를 쓰는 일은 하지 않는다)
         public static bool Running;
 
+        /// 복습 간격·틀린 문제 노트·목표: 이 기능 전의 state.json 을 빈 폴더에 두고, 그대로 읽히는지와 규칙을 본다.
+        static void CheckReview(Action<string, bool> check, string dir)
+        {
+            Func<int[], bool, bool, int[]> next = (prev, right, before) => Deck.NextReview(prev, right, before, 100);
+            Func<int[], int, int, bool> same = (r, step, day) => r.Length == 2 && r[0] == step && r[1] == day;
+            check("복습 간격: 틀리면 내일, 맞히면 3→7→14→30→60일, 때가 되기 전에는 그대로",
+                same(next(null, false, false), 0, 101) && same(next(new[] { 4, 200 }, false, true), 0, 101)
+                && same(next(new[] { 0, 100 }, true, true), 1, 103) && same(next(new[] { 1, 100 }, true, true), 2, 107)
+                && same(next(new[] { 2, 99 }, true, true), 3, 114) && same(next(new[] { 4, 100 }, true, true), 5, 160)
+                && same(next(new[] { 5, 100 }, true, true), 5, 160) && same(next(new[] { 1, 102 }, true, true), 1, 102)
+                && same(next(null, true, false), 2, 107) && same(next(null, true, true), 1, 103));
+            Func<int, string> ago = n => DateTime.Now.Date.AddDays(-n).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
+            check("연속 기록: 오늘 포함, 오늘 아직이면 어제까지, 거르면 0",
+                Deck.StreakOf(new Dictionary<string, int[]> { { ago(0), new[] { 1, 0 } }, { ago(1), new[] { 0, 1 } }, { ago(3), new[] { 1, 1 } } }, DateTime.Now) == 2
+                && Deck.StreakOf(new Dictionary<string, int[]> { { ago(1), new[] { 0, 1 } }, { ago(2), new[] { 2, 2 } } }, DateTime.Now) == 2
+                && Deck.StreakOf(new Dictionary<string, int[]> { { ago(2), new[] { 1, 0 } } }, DateTime.Now) == 0);
+
+            string real = Config.Dir;
+            try
+            {
+                Config.Dir = Path.Combine(dir, "data-old");
+                Directory.CreateDirectory(Config.Dir);
+                var blank = new Deck();
+                Card first = blank.Pick(), second = blank.Pick();
+                string file = Path.Combine(Config.Dir, "state.json");
+                // 0.5.0 이 쓰던 칸만 있는 파일
+                File.WriteAllText(file, Json.Write(new Dictionary<string, object>
+                {
+                    { "packOff", new List<string>() },
+                    { "day", ago(0) },
+                    { "dayDone", 7 },
+                    { "streak", 3 },
+                    { "stats", new Dictionary<string, int[]> { { first.Q, new[] { 4, 1 } }, { second.Q, new[] { 0, 3 } } } },
+                    { "dayLog", new Dictionary<string, int[]> { { ago(0), new[] { 5, 2 } }, { ago(1), new[] { 4, 4 } } } },
+                }), new UTF8Encoding(false));
+                var old = new Deck();
+                List<Deck.WrongItem> note = old.WrongNote;
+                check("예전 기록이 그대로 읽힘 (오늘 " + old.TodayCount + ", 연속 정답 " + old.Streak + ", " + old.DayStreak + "일 연속, 목표 " + old.DailyGoal + ")",
+                    old.TodayCount == 7 && old.Streak == 3 && old.DayStreak == 2 && old.DailyGoal == 20 && old.TopicStats.Sum(t => t.Right) == 4 && old.TopicStats.Sum(t => t.Wrong) == 4
+                    && note.Count == 1 && note[0].Card.Q == second.Q && note[0].InDays == null && note[0].Wrong == 3);
+                old.Record(first, false);
+                old.DailyGoal = 50;
+                var saved = new Deck();
+                note = saved.WrongNote;
+                bool early = false;
+                for (int i = 0; i < 300; i++) if (saved.Pick().Q == first.Q) early = true;
+                check("틀리면 노트에 들어가고 내일 다시, 저장했다 읽어도 같고, 때가 되기 전에는 내지 않음",
+                    note.Count == 2 && note[0].Card.Q == first.Q && note[0].InDays == 1 && saved.DailyGoal == 50 && saved.TodayCount == 8 && saved.DayLog[ago(1)].SequenceEqual(new[] { 4, 4 }) && !early);
+
+                // 때가 된 문제: 자주 나오고, 맞히면 노트에서 빠진다.
+                IDictionary<string, object> j = Json.Parse(File.ReadAllText(file, Encoding.UTF8));
+                j["review"] = new Dictionary<string, int[]> { { first.Q, new[] { 1, Deck.DayNumber(DateTime.Now) } } };
+                File.WriteAllText(file, Json.Write(j), new UTF8Encoding(false));
+                var due = new Deck();
+                int hits = 0;
+                for (int i = 0; i < 400; i++) if (due.Pick().Q == first.Q) hits++;
+                due.Record(first, true);
+                check("때가 된 문제는 자주 나오고 (400번 중 " + hits + "), 두 번째로 맞히면 노트에서 빠짐", hits > 80 && hits < 200 && due.WrongNote.All(w => w.Card.Q != first.Q));
+            }
+            finally { Config.Dir = real; }
+        }
+
         public static int Run(string dir)
         {
             Running = true;
@@ -886,7 +986,7 @@ namespace Omogi
                 note("화면 " + screen.Width + "x" + screen.Height + " 작업 영역 " + Screen.PrimaryScreen.WorkingArea);
                 bool mailOpened = false;
                 float before = 0;
-                int studied = 0;
+                int studied = 0, chaseActed = 0, chaseDone = 0;
                 string scan = null, dump = null;
                 Form probe = null;
 
@@ -1004,6 +1104,14 @@ namespace Omogi
                     note("편지를 물고: " + app.Pet.DebugState);
                     check("편지를 물고 돌아와 기다림", app.Pet.ModeName == "Mail" && app.Pet.IsHoldingMail && app.Pet.DebugState.Contains("bubble=True"));
                     shot("desk-10-mail.png");
+                    app.Pet.Chase(new PointF(screen.Width / 2f, 200), () => chaseActed++, () => chaseDone++);
+                });
+                // 편지를 문 채로 탭을 닫으러 갔다 와도 편지는 그대로 물고 있다.
+                after(5000, () =>
+                {
+                    note("편지를 문 채로 갔다 온 뒤: " + app.Pet.DebugState);
+                    check("편지를 물고 있다가 탭을 닫으러 갔다 와도 편지를 물고 있음 (" + chaseActed + ", " + chaseDone + ")",
+                        chaseActed == 1 && chaseDone == 1 && app.Pet.ModeName == "Mail" && app.Pet.IsHoldingMail && app.Pet.DebugState.Contains("bubble=True"));
                     check("누르면 편지함 열기 신호", app.Pet.TestOpenHeld() && mailOpened);
                 });
                 // 공부: 켜면 책을 보고, 끄면 그만둔다. 이어서 친구의 새가 놀러 온다.
@@ -1093,6 +1201,9 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                             && !s.TogglesOverlap && s.ToggleCount == app.Toggles.Count
                             && s.CheckButton != null && s.CheckButton.Text == "업데이트 확인" && s.CheckButton.Enabled && !s.CheckButton.Primary);
                         check("창은 하나: 화면을 바꿔도 같은 창", app.Hub == hub && hub.ShownPage == s && !hp.Visible);
+                        string dpiLine = Dpi.Describe(hub);
+                        note("배율 진단: " + dpiLine);
+                        check("배율 진단 한 줄을 만들 수 있음", dpiLine.StartsWith("앱 배율 ") && Dpi.WindowK(hub) > 0);
                         // 옷장: 사고, 입히고, 화면을 찍는다.
                         check("옷 그림 줄 수: 옷 8 + 배지 " + Wardrobe.Badges.Length + " + 새 옷 5 = " + app.Pet.WearCount,
                             app.Pet.WearCount == 8 + Wardrobe.Badges.Length + 5 && app.Pet.WearCount == Wardrobe.SheetRows);
@@ -1127,6 +1238,48 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         Wardrobe.Reload();
                         check("다시 읽어도 그대로", Wardrobe.WornRows.SequenceEqual(new[] { 0, 2, 5 }) && Wardrobe.Owns("straw") && Wardrobe.Owns("badge4")
                             && Wardrobe.CorrectToday == correctBefore + Wardrobe.MedalGoal);
+                        // 기록 파일이 깨져 있으면: 0 에서 다시 시작하더라도, 덮어쓰기 전에 깨진 파일을 옆에 남긴다.
+                        {
+                            string wpath = Path.Combine(Config.Dir, "wardrobe.json");
+                            byte[] good = File.ReadAllBytes(wpath);
+                            string kept = SafeFile.KeptName(wpath);
+                            if (File.Exists(kept)) File.Delete(kept);
+                            File.WriteAllText(wpath, "{\"minis\": 12, \"owned\": [\"scarf\"");      // 쓰다 만 파일
+                            Wardrobe.Reload();
+                            bool startedEmpty = Wardrobe.Minis == 0;
+                            Wardrobe.Earn(1);
+                            check("깨진 옷장 파일: 덮어쓰기 전에 옆에 남김 (" + Path.GetFileName(kept) + "), 새 파일은 올바름",
+                                startedEmpty && File.Exists(kept) && File.ReadAllText(kept).StartsWith("{\"minis\": 12")
+                                && Json.Parse(File.ReadAllText(wpath)) != null && !File.Exists(wpath + ".tmp"));
+                            File.WriteAllBytes(wpath, good);
+                            File.Delete(kept);
+                            Wardrobe.Reload();
+                            check("되돌린 옷장 파일 다시 읽기", Wardrobe.Owns("straw") && Wardrobe.WornRows.SequenceEqual(new[] { 0, 2, 5 }));
+                        }
+                        // 편지 파일도 같은 길로 쓴다: 읽지 못한 편지 파일은 덮어쓰기 전에 옆에 남는다 (서버에서는 이미 지운 편지라 되찾을 곳이 없다).
+                        {
+                            string lpath = Path.Combine(Config.Dir, "letters-selftest.json");
+                            File.WriteAllText(lpath, "{\"inbox\": [{\"id\": \"A\"");
+                            SafeFile.Failed(lpath);
+                            LetterFiles.WriteJson(lpath, new Dictionary<string, object> { { "inbox", new List<object>() } });
+                            string lkept = SafeFile.KeptName(lpath);
+                            check("깨진 편지 파일: 덮어쓰기 전에 옆에 남김", File.Exists(lkept) && File.ReadAllText(lkept).StartsWith("{\"inbox\": [{\"id\"")
+                                && Json.Parse(File.ReadAllText(lpath)) != null);
+                            File.Delete(lpath); File.Delete(lkept);
+                        }
+                        // 날이 바뀌면: 어제 상한(150)을 다 채웠어도 오늘은 다시 받고, 오늘 맞힌 수도 0 에서 시작한다. 모은 꼬마 뱁새는 그대로.
+                        {
+                            string wpath = Path.Combine(Config.Dir, "wardrobe.json");
+                            byte[] good = File.ReadAllBytes(wpath);
+                            File.WriteAllText(wpath, "{\"minis\": 7, \"day\": \"2000-01-01\", \"dayCount\": " + Wardrobe.DailyCap + ", \"cday\": \"2000-01-01\", \"ccount\": 40}");
+                            Wardrobe.Reload();
+                            bool fresh = Wardrobe.EarnedToday == 0 && Wardrobe.CorrectToday == 0 && Wardrobe.Minis == 7;
+                            int got = Wardrobe.Earn(5);
+                            check("날이 바뀌면 하루 상한이 다시 참 (어제 " + Wardrobe.DailyCap + "마리 → 오늘 " + got + "마리 받음, 모은 수 " + Wardrobe.Minis + ")",
+                                fresh && got == 5 && Wardrobe.EarnedToday == 5 && Wardrobe.Minis == 12);
+                            File.WriteAllBytes(wpath, good);
+                            Wardrobe.Reload();
+                        }
                         check("서버에 올릴 옷 이름 " + Wardrobe.WornNames, Wardrobe.WornNames == "scarf,glasses,gradcap"
                             && Wardrobe.RowsForNames("scarf,xx,badge4,crown").SequenceEqual(new[] { 0, 12, 6 }));
                         Wardrobe.ToggleWear("badge4");
@@ -1208,7 +1361,7 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         check("기록 화면 " + sf.ContentSize.Width + "x" + sf.ContentSize.Height + ", 메뉴 불 \"" + hub.NavLit + "\", 탭 " + string.Join(" | ", sf.TabTitles)
                             + (hubBad == null ? "" : " — " + hubBad) + (statsBad == null ? "" : " — " + statsBad),
                             hubBad == null && statsBad == null && hub.ShownPage == sf && hub.NavLit == "기록" && sf.ContentSize.Height > 300
-                            && sf.Tab == 0 && sf.TabLit == 0 && sf.TabTitles.SequenceEqual(new[] { "과목별", "날짜별" }) && sf.TopicHeatCount == 1 && sf.DayHeatCount == 0);
+                            && sf.Tab == 0 && sf.TabLit == 0 && sf.TabTitles.SequenceEqual(new[] { "과목별", "날짜별", "틀린 문제" }) && sf.TopicHeatCount == 1 && sf.DayHeatCount == 0);
                         // 날짜별 탭으로 바꾸면 과목별 히트맵은 사라지고 날짜별만 보인다.
                         sf.SelectTab(1);
                         hubBad = hub.Problem();
@@ -1216,6 +1369,14 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         hub.Snapshot(Path.Combine(dir, "window-stats-days.png"));
                         check("기록 탭 바꾸기: 날짜별만 보임 (" + sf.ContentSize.Width + "x" + sf.ContentSize.Height + ")" + (hubBad == null ? "" : " — " + hubBad) + (statsBad == null ? "" : " — " + statsBad),
                             hubBad == null && statsBad == null && sf.Tab == 1 && sf.TabLit == 1 && sf.TopicHeatCount == 0 && sf.DayHeatCount == 1 && sf.ContentSize.Height > 150);
+                        // 틀린 문제 탭: 위에서 틀린 문제가 모여 있다.
+                        sf.SelectTab(2);
+                        hubBad = hub.Problem();
+                        statsBad = Theme.FitProblem(sf);
+                        hub.Snapshot(Path.Combine(dir, "window-stats-wrong.png"));
+                        check("틀린 문제 노트 " + deck.WrongNote.Count + "개, 홈 \"" + deck.GoalLine + "\"" + (hubBad == null ? "" : " — " + hubBad) + (statsBad == null ? "" : " — " + statsBad),
+                            hubBad == null && statsBad == null && sf.Tab == 2 && sf.TabLit == 2 && deck.WrongNote.Count >= 1 && deck.DayStreak == 1 && sf.TopicHeatCount == 0 && sf.DayHeatCount == 0);
+                        CheckReview(check, dir);
                         sf.SelectTab(0);
                         check("기록 탭 되돌리기: 과목별만 보임", sf.Tab == 0 && sf.TopicHeatCount == 1 && sf.DayHeatCount == 0 && hub.Problem() == null);
                         // 과목 고르기: 홈에 딸린 화면이라 메뉴는 "홈" 에 불이 켜진다.
@@ -1237,6 +1398,24 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         check("편지 쓰기 화면 " + composePage.Width + "x" + composePage.Height + ": 같은 창에서 열리고 메뉴 불은 \"" + hub.NavLit + "\"" + (hubBad == null ? "" : " — " + hubBad),
                             hubBad == null && hub.ShownPage == composePage && hub.Current == PageId.Compose && hub.NavLit.StartsWith("편지") && !inboxPage.Visible
                             && composePage.Width > 200 && composePage.Height > 150);
+                        // 편지 쓰기 입력: 실제 키 입력(SendInput)으로 영문·한글·Enter 를 쳐서 입력 칸에 그대로 들어가는지 본다.
+                        {
+                            TextBox ed = composePage.EditorBox;
+                            ed.Text = "";
+                            note("편지 쓰기를 연 직후 앞에 있는 창이 이 창인가: " + (Native.GetForegroundWindow() == hub.Handle)
+                                + ", 입력 칸 포커스: " + ed.Focused);
+                            Native.SetForegroundWindow(hub.Handle);
+                            composePage.FocusEditor();
+                            TestKeys.Pump(300);
+                            bool front = Native.GetForegroundWindow() == hub.Handle;
+                            int sent = TestKeys.Type("abc 안녕") + TestKeys.Key(0x0D) + TestKeys.Type("x");
+                            TestKeys.Pump(600);
+                            string typed = ed.Text.Replace("\r\n", "\\n");
+                            note("편지 입력 칸에 들어간 글: \"" + typed + "\", 보낸 입력 " + sent + "개, 앞 창 " + front);
+                            check("편지 쓰기: 키보드로 친 영문·한글·줄바꿈이 입력 칸에 들어감",
+                                front && ed.Text == "abc 안녕\r\nx" && !composePage.CounterText.StartsWith("0 /"));
+                            ed.Text = "";
+                        }
                         composePage.AddFriend();
                         hubBad = hub.Problem();
                         hub.Snapshot(Path.Combine(dir, "window-friends.png"));
@@ -1294,6 +1473,82 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                             && File.ReadAllBytes(running).SequenceEqual(fakeExe) && File.ReadAllText(running + ".old") == "old" && !File.Exists(running + ".new"));
                         check("바꿀 새 파일이 없으면 지금 파일은 그대로", Updater.Swap(running, Path.Combine(updir, "nope.exe")) != null && File.ReadAllBytes(running).SequenceEqual(fakeExe));
 
+                        // 업데이트 버튼을 끝까지 누르기: 이 컴퓨터 안의 작은 서버(127.0.0.1)가 zip 을 내주고,
+                        // 설정 화면의 "업데이트" 버튼을 누르면 받기 → 해시 확인 → 풀기 → 실행 파일 바꾸기 → 다시 열기 신호까지 가는지 본다.
+                        // 진짜 실행 파일 대신 점검 폴더의 가짜 Omogi.exe 를 바꾸고, 다시 열지는 않는다.
+                        {
+                            byte[] newExe = new byte[4096];
+                            newExe[0] = (byte)'M'; newExe[1] = (byte)'Z';
+                            for (int i = 2; i < newExe.Length; i++) newExe[i] = (byte)(i % 251);
+                            byte[] zipBytes;
+                            using (var ms = new MemoryStream())
+                            {
+                                using (var za = new System.IO.Compression.ZipArchive(ms, System.IO.Compression.ZipArchiveMode.Create, true))
+                                using (Stream es = za.CreateEntry("Omogi-Windows/Omogi.exe").Open())
+                                    es.Write(newExe, 0, newExe.Length);
+                                zipBytes = ms.ToArray();
+                            }
+                            string zipHash;
+                            using (var sha2 = System.Security.Cryptography.SHA256.Create())
+                                zipHash = string.Concat(sha2.ComputeHash(zipBytes).Select(b => b.ToString("x2")));
+                            var listener = new System.Net.Sockets.TcpListener(System.Net.IPAddress.Loopback, 0);
+                            listener.Start();
+                            int port = ((System.Net.IPEndPoint)listener.LocalEndpoint).Port;
+                            var serve = new Thread(() =>
+                            {
+                                try
+                                {
+                                    for (int k = 0; k < 4; k++)
+                                    {
+                                        using (System.Net.Sockets.TcpClient c = listener.AcceptTcpClient())
+                                        using (System.Net.Sockets.NetworkStream ns = c.GetStream())
+                                        {
+                                            var head = new StringBuilder();
+                                            var one = new byte[1];
+                                            while (!head.ToString().EndsWith("\r\n\r\n") && ns.Read(one, 0, 1) == 1) head.Append((char)one[0]);
+                                            byte[] top = Encoding.ASCII.GetBytes("HTTP/1.1 200 OK\r\nContent-Type: application/zip\r\nContent-Length: " + zipBytes.Length + "\r\nConnection: close\r\n\r\n");
+                                            ns.Write(top, 0, top.Length);
+                                            ns.Write(zipBytes, 0, zipBytes.Length);
+                                        }
+                                    }
+                                }
+                                catch { }
+                            }) { IsBackground = true };
+                            serve.Start();
+                            string fakeDir = Path.Combine(dir, "update-e2e");
+                            Directory.CreateDirectory(fakeDir);
+                            string fakeRunning = Path.Combine(fakeDir, "Omogi.exe");
+                            File.WriteAllText(fakeRunning, "old app");
+                            if (File.Exists(fakeRunning + ".old")) File.Delete(fakeRunning + ".old");
+                            string restarted = null;
+                            Updater.TestExe = fakeRunning;
+                            Updater.TestRestart = e2 => restarted = e2;
+                            string url = "http://127.0.0.1:" + port + "/Omogi-Windows.zip";
+                            Func<string, UpdateState> press = hash =>
+                            {
+                                Updater.DebugSet(UpdateState.Available, new UpdateRelease { Version = "9.9.9", Url = url, Sha256 = hash, Notes = "" });
+                                app.Open(PageId.Settings);
+                                SettingsPage sp = app.SettingsPage;
+                                if (sp.CheckButton == null || sp.CheckButton.Text != "업데이트") return UpdateState.Idle;
+                                sp.CheckButton.PerformClick();
+                                var until = DateTime.Now.AddSeconds(20);
+                                while (DateTime.Now < until && (Updater.State == UpdateState.Available || Updater.State == UpdateState.Downloading)) TestKeys.Pump(100);
+                                TestKeys.Pump(200);
+                                return Updater.State;
+                            };
+                            UpdateState badState = press(new string('0', 64));
+                            check("업데이트 버튼: 해시가 다르면 설치하지 않고 실패 알림 (" + badState + ": " + Updater.Error + ")",
+                                badState == UpdateState.Failed && File.ReadAllText(fakeRunning) == "old app" && restarted == null);
+                            UpdateState goodState = press(zipHash);
+                            bool swapped = File.Exists(fakeRunning) && File.ReadAllBytes(fakeRunning).SequenceEqual(newExe);
+                            check("업데이트 버튼: 받고, 확인하고, 실행 파일을 바꾸고, 다시 열기 신호까지 (" + goodState + (Updater.Error == null ? "" : ": " + Updater.Error) + ")",
+                                swapped && restarted == fakeRunning && File.Exists(fakeRunning + ".old") && File.ReadAllText(fakeRunning + ".old") == "old app");
+                            Updater.TestExe = null;
+                            Updater.TestRestart = null;
+                            Updater.DebugSet(UpdateState.Idle, null);
+                            try { listener.Stop(); } catch { }
+                        }
+
                         // 홈·설정 화면: 배율을 바꿔 가며 다시 놓아, 글자가 제 칸보다 크거나 항목이 겹치거나 칸 밖으로 나가지 않는지 본다.
                         // 넉넉한 화면(1920x1040)에서는 스크롤이 없어야 한다.
                         float real = Dpi.K;
@@ -1331,6 +1586,37 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         pageAt("설정 화면 배치 — 배율 150%, 화면 1366x768: 스크롤 없이 들어감", PageId.Settings, 1.5f, laptop,
                             () => !hub.Scrolls && togglesOk() && s.ContentSize.Height + Dpi.S(HubForm.NavH) + Dpi.S(40) <= 768 && s.ContentSize.Width <= 1366, "window-settings-150-768.png");
                         pageAt("설정 화면 배치 — 배율 175%, 화면 1366x768 (스크롤은 허용)", PageId.Settings, 1.75f, laptop, togglesOk, "window-settings-175-768.png");
+                        // 마우스 휠: 화면이 길어 스크롤할 때, 화면 위 여러 자리에서 휠을 굴리면 내려가고 다시 올라와야 한다.
+                        // 낮은 화면(1366x520)과 150% 배율로 설정 화면이 스크롤하게 만든 뒤, 진짜 휠 입력(SendInput)을 보낸다.
+                        {
+                            Dpi.Force(1.5f);
+                            Dpi.TestArea = new Rectangle(0, 0, 1366, 520);
+                            app.Open(PageId.Settings);
+                            check("휠 점검 준비: 낮은 화면에서 설정 화면이 스크롤함 (" + s.ContentSize + ")", hub.Scrolls);
+                            if (!hub.Scrolls) { }
+                            else
+                            {
+                                Native.SetForegroundWindow(hub.Handle);
+                                Rectangle st = hub.StageOnScreen;
+                                var spots = new[] { new Point(st.Left + st.Width / 2, st.Top + st.Height / 2), new Point(st.Left + Dpi.S(30), st.Top + Dpi.S(30)), new Point(st.Right - Dpi.S(40), st.Bottom - Dpi.S(30)) };
+                                foreach (Point spot in spots)
+                                {
+                                    Cursor.Position = spot;
+                                    TestKeys.Pump(150);
+                                    int y0 = hub.ScrollY;
+                                    TestKeys.Wheel(-3);
+                                    TestKeys.Pump(400);
+                                    int y1 = hub.ScrollY;
+                                    TestKeys.Wheel(3);
+                                    TestKeys.Pump(400);
+                                    int y2 = hub.ScrollY;
+                                    check("휠 스크롤 (" + (spot.X - st.Left) + "," + (spot.Y - st.Top) + "): 내리면 " + y0 + "→" + y1 + ", 올리면 →" + y2,
+                                        y1 > y0 && y2 < y1);
+                                }
+                            }
+                            Dpi.TestArea = null;
+                            Dpi.Force(real);
+                        }
                         // 새 버전 알림 카드가 홈에 뜬 모습 (네트워크 없이 상태만 바꾼다). 설정 화면의 버튼도 "업데이트" 로 바뀐다.
                         Updater.DebugSet(UpdateState.Available, new UpdateRelease { Version = "9.9.9", Url = goodUrl, Sha256 = sha, Notes = "새 옷 다섯 가지와 기록 창" });
                         pageAt("새 버전 알림 (홈, 배율 100%)", PageId.Home, 1f, roomy, () => !hub.Scrolls && hp.BannerShown && hp.BannerAction == "업데이트", "window-home-update.png");
@@ -1429,6 +1715,8 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                         again.HideCard();
                     }
                 });
+                // 집중 모드: 점검용 창을 브라우저로 여기고, 날아가서 Ctrl+W 를 보내고 돌아오기까지 본다.
+                after(1500, () => FocusTest.Run(app, check, note));
 
                 int at = 0;
                 var timer = new WinTimer { Interval = steps[0].Key };
@@ -1470,6 +1758,8 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
             Application.SetCompatibleTextRenderingDefault(false);
             int at = Array.IndexOf(args, "--selftest");
             if (at >= 0) return SelfTest.Run(at + 1 < args.Length ? args[at + 1] : "selftest");
+            at = Array.IndexOf(args, "--focustest");
+            if (at >= 0) return FocusTest.RunBrowsers(at + 1 < args.Length ? args[at + 1] : "focustest");
 
             // 업데이트로 방금 바뀐 실행 파일이면, 예전 앱이 꺼질 때까지 잠깐 기다린다 (안 그러면 "이미 켜져 있음"으로 보고 끝나 버린다).
             if (Array.IndexOf(args, "--after-update") >= 0)
@@ -1510,6 +1800,65 @@ check("창 그림 읽기: 종이 결(paper.png)과 언덕 그림(header.png)", T
                 GC.KeepAlive(mutex);
             }
             return 0;
+        }
+    }
+}
+
+namespace Omogi
+{
+    /// 자체 점검용: 진짜 키 입력을 만들어 보낸다 (지금 앞에 있는 창으로 간다).
+    static class TestKeys
+    {
+        [StructLayout(LayoutKind.Sequential)]
+        struct KEYBDINPUT { public ushort wVk, wScan; public uint dwFlags, time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct MOUSEINPUT { public int dx, dy; public uint mouseData, dwFlags, time; public IntPtr dwExtraInfo; }
+        [StructLayout(LayoutKind.Explicit)]
+        struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT mi; [FieldOffset(0)] public KEYBDINPUT ki; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct INPUT { public uint type; public INPUTUNION u; }
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern uint SendInput(uint n, INPUT[] inputs, int size);
+
+        static int Send(ushort vk, ushort scan, uint flags)
+        {
+            var down = new INPUT { type = 1 };
+            down.u.ki = new KEYBDINPUT { wVk = vk, wScan = scan, dwFlags = flags };
+            var up = down;
+            up.u.ki.dwFlags |= 0x0002 /* KEYUP */;
+            return (int)SendInput(2, new[] { down, up }, Marshal.SizeOf(typeof(INPUT)));
+        }
+
+        /// 글자마다 유니코드 입력으로 보낸다 (한글도 IME 없이 그대로 들어간다).
+        public static int Type(string text)
+        {
+            int n = 0;
+            foreach (char c in text) n += Send(0, c, 0x0004 /* UNICODE */);
+            return n;
+        }
+
+        public static int Key(ushort vk) { return Send(vk, 0, 0); }
+
+        /// 키를 누른 채로 두거나 뗀다.
+        public static void Hold(ushort vk, bool down)
+        {
+            var k = new INPUT { type = 1 };
+            k.u.ki = new KEYBDINPUT { wVk = vk, dwFlags = down ? 0u : 0x0002u /* KEYUP */ };
+            SendInput(1, new[] { k }, Marshal.SizeOf(typeof(INPUT)));
+        }
+
+        /// 휠을 굴린다 (+ 는 위로, - 는 아래로, 한 칸 = 120).
+        public static int Wheel(int notches)
+        {
+            var w = new INPUT { type = 0 };
+            w.u.mi = new MOUSEINPUT { mouseData = unchecked((uint)(notches * 120)), dwFlags = 0x0800 /* WHEEL */ };
+            return (int)SendInput(1, new[] { w }, Marshal.SizeOf(typeof(INPUT)));
+        }
+
+        public static void Pump(int ms)
+        {
+            var until = DateTime.Now.AddMilliseconds(ms);
+            while (DateTime.Now < until) { Application.DoEvents(); System.Threading.Thread.Sleep(15); }
         }
     }
 }

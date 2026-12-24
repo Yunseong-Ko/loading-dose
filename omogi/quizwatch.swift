@@ -37,6 +37,7 @@ final class QuizWatcher {
     private enum Phase { case idle, pending, streaming }
 
     let deck: Deck
+    var onAnswered: (() -> Void)?      // 답할 때마다 (홈의 푼 문제 수를 고친다)
     let ui: QuizUI
     private let pet: Pet
     private let scanner = Scanner()
@@ -57,6 +58,7 @@ final class QuizWatcher {
     init(pet: Pet) {
         self.pet = pet
         Deck.dir = supportDir          // 내 문제 파일과 Anki 카드는 Omogi 폴더에 둔다
+        Deck.reviewsOn = true
         deck = Deck()
         ui = QuizUI(deck: deck)
         ui.isLoading = { [weak self] in self?.phase != .idle }
@@ -71,9 +73,10 @@ final class QuizWatcher {
         ui.onShow = { [weak pet] in pet?.goToCard() }
         ui.onAnswer = { [weak pet] correct in pet?.react(correct: correct) }
         // 맞히면 꼬마 뱁새 1마리. 5연속으로 터지면 흩어지는 꼬마들을 눌러 잡는다 (터지는 동작이 꺼져 있으면 바로 준다).
-        ui.onAnswerCard = { [weak pet] correct, topic, selfGraded in
+        ui.onAnswerCard = { [weak self, weak pet] correct, topic, selfGraded in
             let got = Wardrobe.shared.answered(correct: correct, topic: topic, selfGraded: selfGraded, popped: !reduceMotion())
             if got > 1 { pet?.cheer("꼬마 뱁새 +\(got)") }
+            self?.onAnswered?()
         }
         pet.onMiniCaught = { Wardrobe.shared.earn(1) }
         ui.onHide = { [weak pet] in pet?.goHome() }

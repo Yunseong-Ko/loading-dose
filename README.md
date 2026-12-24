@@ -63,7 +63,7 @@ Mac 0.4.0 이하나 Windows 0.3.0 이하를 쓰고 있다면 한 번은 새로 �
 | 편지 | 친구에게 쓴 쪽지를 오모기가 30분~3시간 뒤에 전합니다. 가끔은 잃어버립니다. Mac과 Windows 사이에서도 주고받을 수 있습니다. | O | O |
 | 마을 | 친구들의 오모기가 한 화면에 모이고, 오늘 맞힌 문제 수와 공부 시간이 보입니다. | O | O |
 | 습관 알림 | 물 마시기, 눈 쉬기, 스트레칭을 때맞춰 알려 줍니다. | O | O |
-| 집중 모드 | 브라우저에서 유튜브나 인스타그램을 열면 오모기가 날아가 탭을 닫습니다. | O | 없음 |
+| 집중 모드 | 브라우저에서 유튜브나 인스타그램을 열면 오모기가 날아가 탭을 닫습니다. | O | 다음 버전부터 |
 | 일정 알림 | Mac 캘린더의 일정이 시작하기 10분 전에 알려 줍니다. | O | 없음 |
 
 습관 알림은 처음부터 켜져 있습니다. O/X 문제, 집중 모드, 일정 알림은 Omogi 창에서 켜야 합니다. Mac에서는 집중 모드와 "AI 답변을 기다리는 동안"을 켤 때 손쉬운 사용 권한을, 일정 알림을 켤 때 캘린더 권한을 묻습니다.
@@ -126,12 +126,14 @@ omogi/                                           Omogi Mac 앱 (AppKit). 서버 
 omogi/windows/                                   Omogi Windows 앱 (C# WinForms)
 omogi/pet.swift                                  오모기의 그림과 동작 (Loading Dose 와 Omogi 공용)
 mac/                                             Loading Dose Mac 앱 (AppKit, 외부 의존성 없음)
-mac/quiz.swift                                   문항·카드 화면·로딩 감지 (Loading Dose 와 Omogi 공용)
+mac/quiz.swift                                   카드 화면·로딩 감지 (Loading Dose 와 Omogi 공용)
+mac/deck.swift                                   문항·고르기·기록 (화면 없음, 공용)
 manifest.json, content.js, cards.js, options.*   Loading Dose 크롬 확장
 pack.js                                          크롬 확장용 기본 제공 퀴즈 (packs/kmle.txt 에서 생성)
 packs/kmle.txt                                   기본 제공 퀴즈 원본
 packs/parts/                                     과목별 문항 파일
-mobile/                                          만들고 있는 아이폰 앱 (아직 배포하지 않음, mobile/README.md)
+ios/                                             Omogi iPhone 앱과 위젯 (공개 전, docs/ios-testflight.md)
+mobile/                                          먼저 만들어 본 아이폰 퀴즈 앱 (ios/ 로 이어 가기로 함, mobile/README.md)
 tools/merge_pack.py                              parts → kmle.txt (형식·중복 검사)
 tools/build_pack.py                              kmle.txt → pack.js
 tools/make_pet_sprites.py                        오모기와 옷 그림 생성

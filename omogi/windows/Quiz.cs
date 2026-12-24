@@ -174,12 +174,107 @@ namespace Omogi
             while (log.Count > DayLogCap) log.Remove(log.Keys.OrderBy(k => k, StringComparer.Ordinal).First());
         }
 
+        // ── 복습 간격 · 틀린 문제 노트 · 오늘 목표 (Mac 판 mac/deck.swift 와 같은 규칙) ──
+        /// 단계별로 며칠 뒤에 다시 낼지. 틀리면 0단계(내일), 때가 되어 맞히면 한 단계씩 늘어난다.
+        public static readonly int[] ReviewDays = { 1, 3, 7, 14, 30, 60 };
+        public static readonly int[] Goals = { 10, 20, 30, 50 };
+        /// 문장 → [단계, 다시 낼 날]. 날은 2001-01-01 부터 센 날수다. 이 기능 전의 기록에는 없고, 없으면 아직 정해지지 않은 것이다.
+        Dictionary<string, int[]> review = new Dictionary<string, int[]>();
+        int goal = 20;
+
+        public static int DayNumber(DateTime d) { return (d.Date - new DateTime(2001, 1, 1)).Days; }
+
+        /// 답한 뒤의 [단계, 다시 낼 날]. wrongBefore 는 예전에 틀린 적이 있는지 (기록이 없던 문제의 첫 단계를 정한다).
+        public static int[] NextReview(int[] prev, bool correct, bool wrongBefore, int today)
+        {
+            if (!correct) return new[] { 0, today + ReviewDays[0] };
+            int step;
+            if (prev != null && prev.Length == 2)
+            {
+                if (prev[1] > today) return prev;                    // 때가 되기 전에 맞힌 것은 간격을 늘리지 않는다
+                step = Math.Min(Math.Max(prev[0], 0) + 1, ReviewDays.Length - 1);
+            }
+            else step = wrongBefore ? 1 : 2;                          // 처음부터 맞힌 문제는 일주일 뒤에
+            return new[] { step, today + ReviewDays[step] };
+        }
+
+        public sealed class WrongItem
+        {
+            public Card Card;
+            public int Wrong;
+            public int? InDays;                                       // null 이면 아직 날짜가 없음, 0 이면 오늘
+        }
+
+        /// 틀린 문제 노트: 틀린 적이 있고, 아직 두 번 이어서(간격을 두고) 맞히지 못한 문제. 다시 볼 날이 가까운 순서.
+        public List<WrongItem> WrongNote
+        {
+            get
+            {
+                int today = DayNumber(DateTime.Now);
+                var list = new List<WrongItem>();
+                var seen = new HashSet<string>();
+                foreach (Card c in own.Concat(builtin))
+                {
+                    int[] s, r;
+                    if (!stats.TryGetValue(c.Q, out s) || s[1] <= 0 || !seen.Add(c.Q)) continue;
+                    if (review.TryGetValue(c.Q, out r))
+                    {
+                        if (r[0] < 2) list.Add(new WrongItem { Card = c, Wrong = s[1], InDays = Math.Max(0, r[1] - today) });
+                    }
+                    else if (s[0] <= s[1]) list.Add(new WrongItem { Card = c, Wrong = s[1] });   // 예전 기록: 순서를 모르니 맞힌 횟수가 더 많으면 뺀다
+                }
+                return list.OrderBy(w => w.InDays ?? 9999).ToList();
+            }
+        }
+
+        bool IsDue(Card c, int today)
+        {
+            int[] r;
+            return review.TryGetValue(c.Q, out r) && r[1] <= today;
+        }
+
+        /// 하루에 풀 문제 수 (표시만 한다)
+        public int DailyGoal
+        {
+            get { return Goals.Contains(goal) ? goal : 20; }
+            set { goal = value; SaveState(); }
+        }
+
+        /// 하루도 거르지 않고 푼 날수. 오늘 아직 안 풀었으면 어제까지로 센다.
+        public int DayStreak { get { return StreakOf(DayLog, DateTime.Now); } }
+        public static int StreakOf(Dictionary<string, int[]> log, DateTime today)
+        {
+            Func<int, bool> solved = back =>
+            {
+                int[] v;
+                return log.TryGetValue(today.Date.AddDays(-back).ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture), out v) && v.Sum() > 0;
+            };
+            int n = 0;
+            for (int back = solved(0) ? 0 : 1; solved(back); back++) n++;
+            return n;
+        }
+
+        /// "푼 문제 12 / 20 · 3일 연속"
+        public string GoalLine
+        {
+            get { int run = DayStreak; return "푼 문제 " + TodayCount + " / " + DailyGoal + (run > 0 ? " · " + run + "일 연속" : ""); }
+        }
+
         // 틀린 문제일수록 자주, 많이 맞힌 문제일수록 드물게 (Mac 판과 같은 가중치).
         public Card Pick()
         {
             List<Card> source = Active();
             if (source.Count == 0) return new Card { Q = "문제가 없습니다. 메뉴에서 과목을 켜 주세요.", A = true, Why = "", Topic = "" };
             List<Card> candidates = source.Count > 1 ? source.Where(c => c.Q != lastQ).ToList() : source;
+            // 다시 볼 때가 된 문제가 있으면 두 번에 한 번은 그중에서 낸다. 때가 안 된 문제는 다른 문제가 남아 있는 한 내지 않는다.
+            int today = DayNumber(DateTime.Now);
+            List<Card> due = candidates.Where(c => IsDue(c, today)).ToList();
+            if (due.Count > 0 && rng.Next(2) == 0) candidates = due;
+            else
+            {
+                List<Card> free = candidates.Where(c => !review.ContainsKey(c.Q) || IsDue(c, today)).ToList();
+                if (free.Count > 0) candidates = free;
+            }
             var weights = candidates.Select(c =>
             {
                 int[] s;
@@ -199,7 +294,7 @@ namespace Omogi
 
         void RollDay()
         {
-            string today = DateTime.Now.ToString("yyyy-MM-dd");
+            string today = DateTime.Now.ToString("yyyy-MM-dd", System.Globalization.CultureInfo.InvariantCulture);
             if (day != today) { day = today; DayDone = 0; }
         }
 
@@ -207,6 +302,9 @@ namespace Omogi
         {
             int[] s;
             if (!stats.TryGetValue(c.Q, out s)) s = new[] { 0, 0 };
+            int[] prev;
+            review.TryGetValue(c.Q, out prev);
+            review[c.Q] = NextReview(prev, correct, s[1] > 0, DayNumber(DateTime.Now));
             s[correct ? 0 : 1]++;
             stats[c.Q] = s;
             RollDay();
@@ -226,8 +324,9 @@ namespace Omogi
         {
             try
             {
-                if (!File.Exists(StateFile)) return;
-                var j = Json.Parse(File.ReadAllText(StateFile, Encoding.UTF8));
+                string text = SafeFile.Read(StateFile);
+                if (text == null) return;
+                var j = Json.Parse(text);
                 var off = Json.Strings(j, "packOff");
                 if (off != null) PackOff = new HashSet<string>(off);
                 object o;
@@ -235,6 +334,22 @@ namespace Omogi
                 double v;
                 if (Json.Number(j, "dayDone", out v)) DayDone = (int)v;
                 if (Json.Number(j, "streak", out v)) Streak = (int)v;
+                if (Json.Number(j, "goal", out v)) goal = (int)v;
+                if (j.TryGetValue("review", out o))
+                {
+                    var d = o as IDictionary<string, object>;
+                    if (d != null)
+                    {
+                        foreach (var kv in d)
+                        {
+                            var e = kv.Value as IEnumerable;
+                            if (e == null) continue;
+                            var n = new List<int>();
+                            foreach (object x in e) n.Add(Convert.ToInt32(x));
+                            if (n.Count == 2) review[kv.Key] = new[] { n[0], n[1] };
+                        }
+                    }
+                }
                 if (j.TryGetValue("stats", out o))
                 {
                     var d = o as IDictionary<string, object>;
@@ -266,7 +381,7 @@ namespace Omogi
                     }
                 }
             }
-            catch (Exception e) { Log.Write("state.json 을 읽지 못함: " + e.Message); }
+            catch (Exception e) { SafeFile.Failed(StateFile); Log.Write("state.json 을 읽지 못함: " + e.Message); }
         }
 
         public void SaveState()
@@ -281,8 +396,10 @@ namespace Omogi
                     { "streak", Streak },
                     { "stats", stats },
                     { "dayLog", DayLog },
+                    { "review", review },
+                    { "goal", goal },
                 };
-                File.WriteAllText(StateFile, Json.Write(j), Encoding.UTF8);
+                SafeFile.Write(StateFile, Json.Write(j));
             }
             catch (Exception e) { Log.Write("state.json 을 쓰지 못함: " + e.Message); }
         }
@@ -889,6 +1006,8 @@ namespace Omogi
         enum Phase { Idle, Pending, Streaming }
 
         public readonly Deck Deck = new Deck();
+        /// 답할 때마다 (홈의 푼 문제 수를 고친다)
+        public Action OnAnswered;
         public readonly QuizForm Ui;
         readonly Pet pet;
         readonly KeyHook keys = new KeyHook();
@@ -928,6 +1047,7 @@ namespace Omogi
             {
                 int got = Wardrobe.Answered(correct, topic, !Native.ReduceMotion());
                 if (got > 1) pet.Cheer("꼬마 뱁새 +" + got);
+                if (OnAnswered != null) OnAnswered();
             };
             pet.OnMiniCaught = () => Wardrobe.Earn(1);
             Ui.OnHide = () => { UpdateHook(); pet.GoHome(); };

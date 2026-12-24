@@ -80,6 +80,8 @@ namespace Omogi
                 if (w != null && w.Count > 0) StopWords = w.Select(s => s.ToLowerInvariant()).ToList();
                 var x = Json.Strings(j, "stopExclude");
                 if (x != null) StopExclude = x.Select(s => s.ToLowerInvariant()).ToList();
+                var b = Json.Strings(j, "blockSites");
+                if (b != null) FocusRules.Sites = b.Select(s => s.Trim().ToLowerInvariant()).Where(s => s.Length > 0).ToList();
                 double v;
                 if (Json.Number(j, "pendingTimeout", out v) && v > 0) PendingTimeout = v;
                 if (Json.Number(j, "endGrace", out v) && v > 0) EndGrace = v;
@@ -112,9 +114,10 @@ namespace Omogi
             data = new Dictionary<string, object>();
             try
             {
-                if (File.Exists(FilePath)) data = Json.Parse(File.ReadAllText(FilePath, Encoding.UTF8));
+                string text = SafeFile.Read(FilePath);
+                if (text != null) data = Json.Parse(text);
             }
-            catch (Exception e) { Log.Write("settings.json 을 읽지 못함: " + e.Message); }
+            catch (Exception e) { SafeFile.Failed(FilePath); Log.Write("settings.json 을 읽지 못함: " + e.Message); }
         }
 
         public static bool Get(string key, bool fallback)
@@ -129,7 +132,7 @@ namespace Omogi
         {
             Load();
             data[key] = value;
-            try { File.WriteAllText(FilePath, Json.Write(data), new UTF8Encoding(false)); }
+            try { SafeFile.Write(FilePath, Json.Write(data)); }
             catch (Exception e) { Log.Write("settings.json 을 쓰지 못함: " + e.Message); }
         }
 
@@ -137,6 +140,7 @@ namespace Omogi
         public static bool HabitsOn { get { return Get("habitsOn", true); } set { Set("habitsOn", value); } }
         public static bool QuizEnterOn { get { return Get("quizEnterOn", false); } set { Set("quizEnterOn", value); } }
         public static bool QuizBringOn { get { return Get("quizBringOn", false); } set { Set("quizBringOn", value); } }
+        public static bool FocusOn { get { return Get("focusOn", false); } set { Set("focusOn", value); } }
         /// 문제 카드를 끌어다 둔 자리: 위쪽 변의 가운데 (화면 좌표). 옮긴 적이 없으면 null.
         public static System.Drawing.Point? QuizCardSpot
         {
@@ -157,6 +161,56 @@ namespace Omogi
         public static bool Welcomed { get { return Get("welcomed", false); } set { Set("welcomed", value); } }
         /// 새 버전이 나왔는지 하루에 한 번 알아본다 (알리기만 하고, 알아서 깔지는 않는다).
         public static bool UpdateAutoCheck { get { return Get("update.autoCheck", true); } set { Set("update.autoCheck", value); } }
+    }
+
+    // 기록 파일(옷장, 공부 시간, 문제 기록, 설정)을 읽고 쓴다.
+    // 쓰다가 꺼져도 예전 파일이 깨지지 않게 옆에 쓴 뒤 바꿔 놓고,
+    // 파일이 있는데 읽지 못했으면(잠깐 잠겼거나 깨졌으면) 다음 저장이 그 파일을 덮어쓰기 전에 옆에 복사해 둔다.
+    static class SafeFile
+    {
+        static readonly HashSet<string> unreadable = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        /// 파일 내용을 읽는다. 없으면 null. 잠깐 잠긴 경우를 위해 세 번까지 해 보고, 그래도 안 되면 예외를 그대로 던진다.
+        public static string Read(string path)
+        {
+            for (int i = 0; ; i++)
+            {
+                try
+                {
+                    if (!File.Exists(path)) return null;
+                    return File.ReadAllText(path, Encoding.UTF8);
+                }
+                catch (IOException) when (i < 2) { System.Threading.Thread.Sleep(80); }
+            }
+        }
+
+        /// 읽기(또는 해석)에 실패했다고 알린다. 다음 Write 가 덮어쓰기 전에 그 파일을 옆에 남긴다.
+        public static void Failed(string path)
+        {
+            lock (unreadable) unreadable.Add(path);
+        }
+
+        /// 남겨 둔 복사본 이름 (자체 점검용)
+        public static string KeptName(string path) { return path + ".unreadable"; }
+
+        public static void Write(string path, string text)
+        {
+            bool keep;
+            lock (unreadable) keep = unreadable.Remove(path);
+            if (keep)
+            {
+                try
+                {
+                    if (File.Exists(path))
+                    {
+                        File.Copy(path, KeptName(path), true);
+                        Log.Write("기록 파일을 읽지 못해 덮어쓰기 전에 남겨 둠: " + Path.GetFileName(KeptName(path)));
+                    }
+                }
+                catch (Exception e) { Log.Write("읽지 못한 기록 파일을 남기지 못함 (" + e.GetType().Name + ")"); }
+            }
+            LetterFiles.WriteAtomic(path, new UTF8Encoding(false).GetBytes(text));
+        }
     }
 
     static class Json
@@ -344,6 +398,56 @@ namespace Omogi
                 using (Process p = Process.GetProcessById((int)pid)) return p.ProcessName.ToLowerInvariant();
             }
             catch { return ""; }
+        }
+
+        // ── 집중 모드 ──
+        [DllImport("user32.dll", CharSet = CharSet.Unicode)]
+        static extern int GetWindowText(IntPtr hwnd, StringBuilder text, int max);
+        [StructLayout(LayoutKind.Sequential)]
+        struct RECT { public int Left, Top, Right, Bottom; }
+        [DllImport("user32.dll")]
+        static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+        [StructLayout(LayoutKind.Sequential)]
+        struct KEYBDINPUT { public ushort Vk, Scan; public uint Flags, Time; public IntPtr Extra; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct MOUSEINPUT { public int X, Y; public uint Data, Flags, Time; public IntPtr Extra; }
+        [StructLayout(LayoutKind.Explicit)]
+        struct INPUTUNION { [FieldOffset(0)] public MOUSEINPUT Mouse; [FieldOffset(0)] public KEYBDINPUT Key; }
+        [StructLayout(LayoutKind.Sequential)]
+        struct INPUT { public uint Type; public INPUTUNION U; }
+        [DllImport("user32.dll", SetLastError = true)]
+        static extern uint SendInput(uint n, INPUT[] inputs, int size);
+
+        public static string WindowTitle(IntPtr hwnd)
+        {
+            var text = new StringBuilder(1024);
+            GetWindowText(hwnd, text, text.Capacity);
+            return text.ToString();
+        }
+
+        public static System.Drawing.Rectangle WindowRect(IntPtr hwnd)
+        {
+            RECT r;
+            return GetWindowRect(hwnd, out r) ? System.Drawing.Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom) : System.Drawing.Rectangle.Empty;
+        }
+
+        /// Shift, Ctrl, Alt, Windows 키 가운데 하나라도 눌려 있는지
+        public static bool ModifierDown()
+        {
+            return new[] { 0x10, 0x11, 0x12, 0x5B, 0x5C }.Any(vk => (GetAsyncKeyState(vk) & 0x8000) != 0);
+        }
+
+        /// 맨 앞 창에 Ctrl+W 를 보낸다.
+        public static bool SendCtrlW()
+        {
+            Func<ushort, bool, INPUT> key = (vk, up) =>
+            {
+                var i = new INPUT { Type = 1 };
+                i.U.Key = new KEYBDINPUT { Vk = vk, Flags = up ? 0x0002u : 0u };
+                return i;
+            };
+            var keys = new[] { key(0x11, false), key(0x57, false), key(0x57, true), key(0x11, true) };
+            return SendInput((uint)keys.Length, keys, Marshal.SizeOf(typeof(INPUT))) == keys.Length;
         }
 
         /// 마지막 마우스·키보드 입력 뒤로 지난 시간(초)

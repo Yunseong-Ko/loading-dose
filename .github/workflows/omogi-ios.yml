@@ -1,0 +1,51 @@
+name: omogi-ios
+
+on:
+  push:
+    branches: [claude/omogi-app-prep]
+    paths:
+      - 'ios/**'
+      - 'tests/ios-logic/**'
+      - 'mac/deck.swift'
+      - 'omogi/wardrobe_core.swift'
+      - 'omogi/pet/*.png'
+      - 'packs/kmle.txt'
+      - '.github/workflows/omogi-ios.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  logic:
+    runs-on: macos-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+      - name: Shared record file and current question
+        run: bash tests/ios-logic/run.sh
+
+  app:
+    runs-on: macos-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Simulator tests
+        run: bash ios/ci-test.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: ios-pages
+          path: ios/build/shots
+
+  release:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install XcodeGen
+        run: HOMEBREW_NO_AUTO_UPDATE=1 brew install xcodegen
+      - name: Release build, icon and link checks
+        run: bash ios/ci-release.sh

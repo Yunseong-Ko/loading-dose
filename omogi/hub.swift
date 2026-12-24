@@ -206,10 +206,10 @@ final class HomePage: NSObject, HubPage {
         // 오늘
         let st = Study.shared, wd = Wardrobe.shared
         let card = Theme.box(NSRect(x: 24, y: y - 78, width: W - 48, height: 78))
-        let small = NSTextField(labelWithString: st.studying ? "공부 중" : "오늘")
+        let small = NSTextField(labelWithString: (st.studying ? "공부 중" : "오늘") + " · " + app.goalLine)
         small.font = .systemFont(ofSize: 11, weight: .bold)
         small.textColor = st.studying ? Theme.good : Theme.ink2
-        small.frame = NSRect(x: 18, y: 50, width: 200, height: 16)
+        small.frame = NSRect(x: 18, y: 50, width: 360, height: 16)
         card.addSubview(small)
         let big = NSTextField(labelWithString: "\(wd.correctToday)문제")
         big.font = Theme.round(24, .bold)
