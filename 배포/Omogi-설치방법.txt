@@ -1,4 +1,4 @@
-Omogi — 화면에 사는 작은 뱁새 (Mac 판, 테스트 버전 0.6.1)
+Omogi — 화면에 사는 작은 뱁새 (Mac 판, 테스트 버전 0.7.0)
 제작자: @hi20010205
 
 화면 아래에 흰오목눈이 "오모기"가 살면서 돌아다니고, 졸고, 둥지를 짓습니다.
@@ -89,9 +89,13 @@ O/X 문제 풀기  (기본은 꺼져 있습니다. Omogi 창에서 켭니다)
 
 기록  (0.5.0 에서 새로 생겼습니다)
 
- - "기록"을 열면 과목 25개가 칸으로 나옵니다. (과목별 | 날짜별 탭으로 나뉩니다) 그 과목 문항을 많이 풀어 볼수록 칸이 진한 초록이 됩니다.
+ - "기록"을 열면 과목 25개가 칸으로 나옵니다. (과목별 | 날짜별 | 틀린 문제 탭으로 나뉩니다) 그 과목 문항을 많이 풀어 볼수록 칸이 진한 초록이 됩니다.
  - 칸마다 "풀어 본 문항 수 / 전체 문항 수"와 정답률이 보이고, 마우스를 올리면 자세한 수가 나옵니다.
- - 아래에는 최근 20주 동안 날마다 몇 문제를 풀었는지가 나옵니다. 날짜별 기록은 이 버전부터 쌓입니다.
+ - 아래에는 최근 20주 동안 날마다 몇 문제를 풀었는지가 나옵니다. 날짜별 기록은 0.5.0 부터 쌓입니다.
+ - "틀린 문제" 탭: 틀린 문제가 정답, 해설, 다시 볼 날과 함께 모입니다. 간격을 두고 두 번 맞히면 빠집니다.
+   틀린 문제는 다음 날부터 다시 나오고, 때가 되어 맞힐 때마다 간격이 3일, 7일, 14일, 30일, 60일로 늘어납니다.
+ - 하루 목표: "날짜별" 탭에서 10, 20, 30, 50문제 가운데 고릅니다. 홈에 "푼 문제 12 / 20 · 3일 연속"처럼 나옵니다.
+   보여 주기만 합니다. 목표를 채워도 꼬마 뱁새를 더 주지는 않습니다.
  - 기록은 내 컴퓨터에만 저장됩니다.
 
 
@@ -146,12 +150,12 @@ O/X 문제 풀기  (기본은 꺼져 있습니다. Omogi 창에서 켭니다)
 
 [A] 업데이트 — 아이디, 친구, 편지, 설정은 그대로 둡니다.
 
-pkill -x Omogi; rm -rf /Applications/Omogi.app ~/Downloads/Omogi.app; curl -L -o /tmp/Omogi-Mac.zip https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.6.1/Omogi-Mac.zip && ditto -x -k /tmp/Omogi-Mac.zip /Applications && xattr -dr com.apple.quarantine /Applications/Omogi.app; open /Applications/Omogi.app
+pkill -x Omogi; rm -rf /Applications/Omogi.app ~/Downloads/Omogi.app; curl -L -o /tmp/Omogi-Mac.zip https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.7.0/Omogi-Mac.zip && ditto -x -k /tmp/Omogi-Mac.zip /Applications && xattr -dr com.apple.quarantine /Applications/Omogi.app; open /Applications/Omogi.app
 
 [B] 완전히 지우고 새로 — 아이디, 친구, 받은 편지, 설정이 모두 사라집니다.
     편지를 쓰고 있었다면 먼저 Omogi 창 → "친구…" → "서버에서 내 정보 지우기…"를 누르고 하세요.
 
-pkill -x Omogi; rm -rf /Applications/Omogi.app ~/Downloads/Omogi.app ~/Library/Application\ Support/Omogi; defaults delete com.omogi.mac 2>/dev/null; curl -L -o /tmp/Omogi-Mac.zip https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.6.1/Omogi-Mac.zip && ditto -x -k /tmp/Omogi-Mac.zip /Applications && xattr -dr com.apple.quarantine /Applications/Omogi.app; open /Applications/Omogi.app
+pkill -x Omogi; rm -rf /Applications/Omogi.app ~/Downloads/Omogi.app ~/Library/Application\ Support/Omogi; defaults delete com.omogi.mac 2>/dev/null; curl -L -o /tmp/Omogi-Mac.zip https://github.com/Yunseong-Ko/loading-dose/releases/download/omogi-v0.7.0/Omogi-Mac.zip && ditto -x -k /tmp/Omogi-Mac.zip /Applications && xattr -dr com.apple.quarantine /Applications/Omogi.app; open /Applications/Omogi.app
 
  - 0.1.0, 0.1.1 에서 [A]로 올라오면 키체인 창이 한 번 뜹니다. Mac 암호를 넣고 "항상 허용"을 누르세요.
  - 집중 모드나 "AI 답변을 기다리는 동안"을 쓰고 있었다면 손쉬운 사용 권한을 지웠다가 다시 줘야 합니다 (위 5번).
